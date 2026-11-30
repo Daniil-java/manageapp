@@ -4,6 +4,8 @@ import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
 import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieTelegramBot;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
 import com.kuklin.manageapp.common.entities.TelegramUser;
 import com.kuklin.manageapp.common.scheduler.ScheduleProcessor;
 import com.kuklin.manageapp.common.telegram.BotIdentifier;
@@ -14,14 +16,13 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.List;
 
 /**
  * Шедулер для напоминаний о приеме пищи.
  * Не напоминает, если блюдо записано за последний интервал (человек недавно ел),
  * и тем, кто не записывал еду {@value #INACTIVE_DAYS} дней — перестал пользоваться ботом.
+ * Тихие часы, «новичку не больше одного в день» и «молчим после трёх без ответа» — {@link ReminderService}.
  */
 @Component
 @AllArgsConstructor
@@ -32,9 +33,9 @@ public class MealReminderSchedulerProcessor implements ScheduleProcessor {
     private final TelegramUserService telegramUserService;
     private final DishService dishService;
     private final CalorieTexts calorieTexts;
+    private final ReminderService reminderService;
     static final int INACTIVE_DAYS = 7;
-    private final Integer QUIET_HOUR_START = 23;
-    private final Integer QUIET_HOUR_END = 7;
+
     @Override
     public void process() {
         //Получение всех пользователей, у которых включены напоминания о приеме пищи
@@ -63,14 +64,6 @@ public class MealReminderSchedulerProcessor implements ScheduleProcessor {
             return;
         }
 
-        ZoneId zoneId = settings.getZoneId();
-        ZonedDateTime nowUser = nowUtc.atZone(zoneId);
-        // --- ТИХИЕ ЧАСЫ: 23:00 – 07:00 ---
-        int hour = nowUser.getHour();
-        if (hour >= QUIET_HOUR_START || hour < QUIET_HOUR_END) {
-            return;
-        }
-
         Instant lastReminderUtc = settings.getMealLastReminderUtc();
 
         //Если уже слали — проверяем интервал
@@ -95,6 +88,9 @@ public class MealReminderSchedulerProcessor implements ScheduleProcessor {
         if (lastDish.isAfter(nowUtc.minus(Duration.ofMinutes(settings.getMealReminderIntervalMinutes())))) {
             return;
         }
+        if (!reminderService.isAllowed(settings, nowUtc)) {
+            return;
+        }
 
         // --- ОТПРАВКА ---
         TelegramUser tgUser = telegramUserService
@@ -105,6 +101,7 @@ public class MealReminderSchedulerProcessor implements ScheduleProcessor {
                     tgUser.getTelegramId(),
                     calorieTexts.get(settings.getUserId(), BotTextKeys.REMINDER_MEAL)
             );
+            reminderService.recordSent(settings.getUserId(), ReminderType.MEAL, nowUtc);
         }
 
         // Фиксируем момент отправки (UTC)

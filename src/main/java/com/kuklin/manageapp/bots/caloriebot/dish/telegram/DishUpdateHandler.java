@@ -19,6 +19,7 @@ import com.kuklin.manageapp.bots.caloriebot.bot.CalorieTelegramBot;
 import com.kuklin.manageapp.bots.caloriebot.access.telegram.FeatureLimitNotifier;
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieMenuButtons;
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieBotUpdateHandler;
+import com.kuklin.manageapp.bots.caloriebot.report.telegram.StreakTexts;
 import com.kuklin.manageapp.common.entities.TelegramUser;
 import com.kuklin.manageapp.common.telegram.TelegramBot;
 import com.kuklin.manageapp.common.telegram.Command;
@@ -59,6 +60,7 @@ public class DishUpdateHandler implements CalorieBotUpdateHandler {
     private final CalorieTexts texts;
     private final CalorieMenuButtons menuButtons;
     private final DishKeyboards dishKeyboards;
+    private final StreakTexts streakTexts;
 
     @Override
     public void handle(Update update, TelegramUser telegramUser) {
@@ -68,10 +70,13 @@ public class DishUpdateHandler implements CalorieBotUpdateHandler {
 
         // Итоги дня у всех карточек общие — собираем тексты разом, а не грузим блюда и профиль на каждую
         List<String> cards = dishTexts.buildDishCardTexts(dishes, telegramUser.getAppUserId());
+        // Первая запись дня — под последней карточкой серия: выросла или началась
+        String streak = streakTexts.buildNewDishLineOrNull(telegramUser.getAppUserId(), dishes.size());
         for (int i = 0; i < dishes.size(); i++) {
+            boolean last = i == dishes.size() - 1;
             calorieTelegramBot.sendReturnedMessage(
                     update.getMessage().getChatId(),
-                    cards.get(i),
+                    last && streak != null ? cards.get(i) + "\n\n" + streak : cards.get(i),
                     dishKeyboards.buildPortionKeyboard(dishes.get(i), telegramUser.getAppUserId()),
                     null
             );

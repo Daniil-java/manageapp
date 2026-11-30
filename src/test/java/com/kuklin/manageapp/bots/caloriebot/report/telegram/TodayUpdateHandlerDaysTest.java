@@ -65,7 +65,7 @@ class TodayUpdateHandlerDaysTest {
 
         bot = mock(CalorieTelegramBot.class);
         handler = new TodayUpdateHandler(settings, bot, mock(DishService.class), analytics, dishTexts,
-                mock(DishKeyboards.class), texts, new CalorieMenuButtons(texts));
+                mock(DishKeyboards.class), texts, new CalorieMenuButtons(texts), mock(StreakTexts.class));
         today = LocalDate.now(ZoneOffset.UTC);
     }
 

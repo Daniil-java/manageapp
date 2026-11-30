@@ -47,6 +47,7 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
     private final DishKeyboards dishKeyboards;
     private final CalorieTexts texts;
     private final CalorieMenuButtons menuButtons;
+    private final StreakTexts streakTexts;
 
     // Константы для формирования callback-данных
     private static final String DELIMITER = TelegramBot.DEFAULT_DELIMETER;
@@ -199,10 +200,13 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
     }
 
     /**
-     * Генерирует текстовый отчет по блюдам и КБЖУ профиля пользователя.
+     * Генерирует текстовый отчет по блюдам и КБЖУ профиля пользователя; внизу — серия дней подряд, если она есть.
+     * Экран уходит и в вечерних итогах дня — там серия видна каждый день.
      */
     private String getTodaySummaryText(Long userId) {
-        return dishTexts.buildTodayDiaryText(userId, getDayTitle(userId, getUserToday(userId)));
+        String diary = dishTexts.buildTodayDiaryText(userId, getDayTitle(userId, getUserToday(userId)));
+        String streak = streakTexts.buildTodayLineOrNull(userId);
+        return streak == null ? diary : diary + "\n" + streak;
     }
 
     /**

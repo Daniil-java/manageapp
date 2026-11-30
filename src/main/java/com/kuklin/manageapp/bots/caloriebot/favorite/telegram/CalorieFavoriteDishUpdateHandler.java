@@ -10,6 +10,7 @@ import com.kuklin.manageapp.bots.caloriebot.bot.CalorieMenuButtons;
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieTelegramBot;
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieBotUpdateHandler;
 import com.kuklin.manageapp.bots.caloriebot.dish.telegram.DishKeyboards;
+import com.kuklin.manageapp.bots.caloriebot.report.telegram.StreakTexts;
 import com.kuklin.manageapp.common.entities.TelegramUser;
 import com.kuklin.manageapp.common.telegram.TelegramBot;
 import com.kuklin.manageapp.common.telegram.keyboard.ButtonStyle;
@@ -34,6 +35,7 @@ public class CalorieFavoriteDishUpdateHandler implements CalorieBotUpdateHandler
     private final DishKeyboards dishKeyboards;
     private final CalorieTexts texts;
     private final CalorieMenuButtons menuButtons;
+    private final StreakTexts streakTexts;
     private static final Integer PAGE_SIZE = 5;
 
     private static final String ADD_CMD = "ADD";
@@ -161,10 +163,12 @@ public class CalorieFavoriteDishUpdateHandler implements CalorieBotUpdateHandler
             return;
         }
 
-        // Отправляем отдельное сообщение с добавленным блюдом
+        // Отправляем отдельное сообщение с добавленным блюдом; первая запись дня — с серией
+        String card = dishTexts.buildDishCardText(dish, appUserId);
+        String streak = streakTexts.buildNewDishLineOrNull(appUserId, 1);
         calorieTelegramBot.sendReturnedMessage(
                 chatId,
-                dishTexts.buildDishCardText(dish, appUserId),
+                streak == null ? card : card + "\n\n" + streak,
                 dishKeyboards.buildPortionKeyboard(dish, appUserId),
                 null
         );
