@@ -4,6 +4,9 @@ import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportRepository.BonusGr
 import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportRepository.PaymentsRow;
 import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportRepository.SourceFunnelRow;
 import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportRepository.TopReferrerRow;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService.TypeStats;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
 import com.kuklin.manageapp.bots.caloriebot.report.pdf.ReportHtml;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,9 +48,14 @@ public class UtmReportService {
             ReferralRewardService.INVITED_PLAN_CODE, "другу за первое блюдо",
             ReferralRewardService.INVITER_PLAN_CODE, "за активного друга",
             ReferralRewardService.FRIEND_PAID_PLAN_CODE, "за оплату друга");
+    private static final Map<ReminderType, String> REMINDER_LABELS = Map.of(
+            ReminderType.FIRST_DISH_FIRST, "без блюд, 1-е",
+            ReminderType.FIRST_DISH_SECOND, "без блюд, 2-е",
+            ReminderType.MEAL, "давно не ел");
 
     private final UtmReportRepository utmReportRepository;
     private final ReferralRewardService referralRewardService;
+    private final ReminderService reminderService;
 
     /** Источник: переходы и воронка пришедших за период. */
     public record SourceStats(String label, long clicks, long newUsers, long languageChosen, long firstDish,
@@ -90,8 +98,29 @@ public class UtmReportService {
                     .append("Подробно: /utmstats код [дни]\n");
         }
 
+        sb.append('\n').append(buildReminderSection(reminderService.getStats(from, to)));
         sb.append('\n').append(buildReferralSection(from, to, sources));
         return sb.toString();
+    }
+
+    /** Сколько ушло напоминаний каждого типа и после скольких записали блюдо — что из них работает. */
+    static String buildReminderSection(List<TypeStats> stats) {
+        StringBuilder sb = new StringBuilder("🔔 <b>Напоминания</b> → записали блюдо в течение ")
+                .append(ReminderService.ACTED_WINDOW.toHours()).append(" ч\n");
+        if (stats.isEmpty()) {
+            return sb.append("За период не было.\n").toString();
+        }
+        long sent = 0;
+        long acted = 0;
+        for (TypeStats s : stats) {
+            sb.append("• ").append(REMINDER_LABELS.getOrDefault(s.type(), s.type().name())).append(": ")
+                    .append(s.sent()).append(" → ").append(s.acted())
+                    .append(" (").append(getPercent(s.acted(), s.sent())).append(")\n");
+            sent += s.sent();
+            acted += s.acted();
+        }
+        return sb.append("Всего: ").append(sent).append(" → ").append(acted)
+                .append(" (").append(getPercent(acted, sent)).append(")\n").toString();
     }
 
     /**

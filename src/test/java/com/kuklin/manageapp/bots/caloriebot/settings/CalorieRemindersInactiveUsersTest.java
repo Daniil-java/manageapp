@@ -7,6 +7,10 @@ import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.i18n.I18nProperties;
 import com.kuklin.manageapp.bots.caloriebot.access.model.AccessResult;
 import com.kuklin.manageapp.bots.caloriebot.referral.telegram.InvitePromptSender;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderLog;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderLogRepository;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieTelegramBot;
 import com.kuklin.manageapp.bots.caloriebot.report.telegram.TodayUpdateHandler;
 import com.kuklin.manageapp.common.entities.TelegramUser;
@@ -150,13 +154,35 @@ class CalorieRemindersInactiveUsersTest {
 
     @Nested
     class MealReminder {
+        private final ReminderLogRepository reminderLog = mock(ReminderLogRepository.class);
         private final MealReminderSchedulerProcessor processor =
                 new MealReminderSchedulerProcessor(userSettingsService, bot, telegramUserService, dishService,
-                        new CalorieTexts(new I18nProperties(), userSettingsService));
+                        new CalorieTexts(new I18nProperties(), userSettingsService),
+                        new ReminderService(reminderLog, dishService));
+
+        @Test
+        void sentReminderGoesToReminderLog() {
+            lastDish(Instant.now().minus(Duration.ofHours(4)));
+
+            processor.process();
+
+            verify(reminderLog).save(argThat((ReminderLog log) -> log.getType() == ReminderType.MEAL));
+        }
+
+        @Test
+        void threeIgnoredRemindersKeepQuiet() {
+            lastDish(Instant.now().minus(Duration.ofHours(4)));
+            when(reminderLog.countByAppUserIdAndSentAtGreaterThanEqual(eq(USER_ID), any())).thenReturn(3L);
+
+            processor.process();
+
+            verify(bot, never()).sendReturnedMessage(anyLong(), anyString());
+            verify(reminderLog, never()).save(any());
+        }
 
         @BeforeEach
         void settings() {
-            // Пояс, где сейчас полдень — вне тихих часов 23:00–07:00
+            // Пояс, где сейчас полдень — вне тихих часов 23:00–09:00
             int utcHour = ZonedDateTime.now(ZoneOffset.UTC).getHour();
             UserSettings settings = new UserSettings().setUserId(USER_ID)
                     .setTimezoneId(ZoneOffset.ofHours(12 - utcHour).getId())

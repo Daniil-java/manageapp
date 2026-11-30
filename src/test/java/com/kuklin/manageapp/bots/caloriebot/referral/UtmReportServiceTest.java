@@ -6,6 +6,9 @@ import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportRepository.Payment
 import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportRepository.SourceFunnelRow;
 import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportRepository.TopReferrerRow;
 import com.kuklin.manageapp.bots.caloriebot.referral.UtmReportService.SourceStats;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService.TypeStats;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +29,8 @@ class UtmReportServiceTest {
 
     private final UtmReportRepository repository = mock(UtmReportRepository.class);
     private final ReferralRewardService referralRewardService = mock(ReferralRewardService.class);
-    private final UtmReportService service = new UtmReportService(repository, referralRewardService);
+    private final ReminderService reminderService = mock(ReminderService.class);
+    private final UtmReportService service = new UtmReportService(repository, referralRewardService, reminderService);
 
     @BeforeEach
     void setUp() {
@@ -81,6 +85,7 @@ class UtmReportServiceTest {
         List<TopReferrerRow> top = List.of(referrer(7L, "olga", 3, 1, 1));
         when(repository.findBonusGrants(any(), any())).thenReturn(grants);
         when(repository.findTopReferrers(any(), any(), anyInt())).thenReturn(top);
+        when(reminderService.getStats(any(), any())).thenReturn(List.of(new TypeStats(ReminderType.MEAL, 10, 2)));
 
         String report = service.buildReport(30);
 
@@ -94,8 +99,23 @@ class UtmReportServiceTest {
                 .contains("Приглашённых: 5 · ведут дневник 2 · оплатили 1 (150 ⭐)")
                 .contains("Выдано Premium: <b>29 дн.</b>")
                 .contains("другу за первое блюдо: 5 раз, 15 дн.")
-                .contains("@olga (id 7): пришли 3 · активны 1 · оплатили 1");
+                .contains("@olga (id 7): пришли 3 · активны 1 · оплатили 1")
+                .contains("давно не ел: 10 → 2 (20%)");
         verify(repository).findTopReferrers(any(), any(), eq(UtmReportService.TOP_REFERRERS));
+    }
+
+    @Test
+    void reminderSectionShowsEachTypeAndTotal() {
+        String section = UtmReportService.buildReminderSection(List.of(
+                new TypeStats(ReminderType.FIRST_DISH_FIRST, 8, 2),
+                new TypeStats(ReminderType.MEAL, 12, 1)));
+
+        assertThat(section)
+                .contains("в течение 3 ч")
+                .contains("без блюд, 1-е: 8 → 2 (25%)")
+                .contains("давно не ел: 12 → 1 (8%)")
+                .contains("Всего: 20 → 3 (15%)");
+        assertThat(UtmReportService.buildReminderSection(List.of())).contains("За период не было.");
     }
 
     @Test

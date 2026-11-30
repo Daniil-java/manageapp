@@ -1,6 +1,11 @@
 package com.kuklin.manageapp.bots.caloriebot.onboarding;
 
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieTelegramBot;
+import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderLog;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderLogRepository;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
 import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.onboarding.telegram.SampleDishCalorieUpdateHandler;
@@ -35,8 +40,11 @@ class FirstDishNudgeSchedulerProcessorTest {
     private final CalorieTexts texts = mock(CalorieTexts.class);
     private final StartUpdateHandler startUpdateHandler = mock(StartUpdateHandler.class);
     private final SampleDishCalorieUpdateHandler sampleDishHandler = mock(SampleDishCalorieUpdateHandler.class);
+    // Правила настоящие, журнал — мок: по умолчанию пустой
+    private final ReminderLogRepository reminderLog = mock(ReminderLogRepository.class);
+    private final ReminderService reminderService = new ReminderService(reminderLog, mock(DishService.class));
     private final FirstDishNudgeSchedulerProcessor processor = new FirstDishNudgeSchedulerProcessor(
-            settingsService, telegramUserService, bot, texts, startUpdateHandler, sampleDishHandler);
+            settingsService, telegramUserService, bot, texts, startUpdateHandler, sampleDishHandler, reminderService);
 
     @BeforeEach
     void setUp() {
@@ -157,6 +165,27 @@ class FirstDishNudgeSchedulerProcessorTest {
 
         verify(settingsService).claimFirstDishNudge(USER_ID, 0, 2);
         verifySent(BotTextKeys.REMINDER_FIRST_DISH_SECOND);
+    }
+
+    @Test
+    void sentNudgeGoesToReminderLog() {
+        candidate(DAY1_10, 0);
+
+        processor.processAt(DAY1_10.plus(Duration.ofHours(3)));
+
+        verify(reminderLog).save(argThat((ReminderLog log) -> log.getAppUserId() == USER_ID
+                && log.getType() == ReminderType.FIRST_DISH_FIRST));
+    }
+
+    @Test
+    void anotherReminderTodayBlocksNudgeWithoutClaim() {
+        candidate(DAY1_10, 0);
+        when(reminderLog.countByAppUserIdAndSentAtGreaterThanEqual(eq(USER_ID), any())).thenReturn(1L);
+
+        processor.processAt(DAY1_10.plus(Duration.ofHours(3)));
+
+        verifyNoInteractions(bot);
+        verify(settingsService, never()).claimFirstDishNudge(anyLong(), anyInt(), anyInt());
     }
 
     @Test

@@ -5,6 +5,8 @@ import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.onboarding.telegram.SampleDishCalorieUpdateHandler;
 import com.kuklin.manageapp.bots.caloriebot.onboarding.telegram.StartUpdateHandler;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
+import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettings;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService;
 import com.kuklin.manageapp.common.entities.TelegramUser;
@@ -28,9 +30,10 @@ import java.time.Instant;
  *     <li>на следующий день, в обед ({@link #LUNCH_FROM}–{@link #LUNCH_TO} по времени пользователя), но не раньше
  *     {@link #SECOND_AFTER} после прихода — пришедший до ~20:00 получит его завтра, позже — послезавтра.</li>
  * </ol>
- * Больше двух не шлём, ночью ({@link #QUIET_FROM}–{@link #QUIET_TO}) не шлём, пришедшим раньше
+ * Больше двух не шлём, пришедшим раньше
  * {@link #CANDIDATE_WINDOW} не шлём — старые пользователи без блюд их не получат.
  * Первое блюдо останавливает напоминания: такие пользователи не попадают в выборку.
+ * Тихие часы и «не больше одного в день» — общие правила {@link ReminderService}, там же журнал.
  * Кто ещё не смотрел пример записи — под напоминанием кнопка «Посмотреть пример». Кто так и не выбрал язык —
  * вместо напоминания снова вопрос о языке: ответ продолжит отложенный /start.
  */
@@ -44,8 +47,6 @@ public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
     static final int MAX_NUDGES = 2;
     static final int LUNCH_FROM = 12;
     static final int LUNCH_TO = 15;
-    static final int QUIET_FROM = 23;
-    static final int QUIET_TO = 9;
 
     private final UserSettingsService userSettingsService;
     private final TelegramUserService telegramUserService;
@@ -53,6 +54,7 @@ public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
     private final CalorieTexts texts;
     private final StartUpdateHandler startUpdateHandler;
     private final SampleDishCalorieUpdateHandler sampleDishHandler;
+    private final ReminderService reminderService;
 
     @Override
     public void process() {
@@ -72,9 +74,6 @@ public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
 
     private void processUser(UserSettings settings, Instant now) {
         int hour = now.atZone(settings.getZoneId()).getHour();
-        if (hour >= QUIET_FROM || hour < QUIET_TO) {
-            return;
-        }
         Duration age = Duration.between(settings.getCreatedAt(), now);
         int sent = settings.getFirstDishNudgeCount();
         // Первое проспали (пришёл поздно вечером, ночь) и уже завтра — сразу второе, первое не догоняем
@@ -87,12 +86,19 @@ public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
             return;
         }
 
+        if (!reminderService.isAllowed(settings, now)) {
+            return;
+        }
         int newCount = second ? MAX_NUDGES : 1;
         if (!userSettingsService.claimFirstDishNudge(settings.getUserId(), sent, newCount)) {
             return;
         }
         telegramUserService.findByAppUserIdAndBotIdentifier(settings.getUserId(), BotIdentifier.CALORIE_BOT)
-                .ifPresent(tgUser -> sendNudge(settings, tgUser, second));
+                .ifPresent(tgUser -> {
+                    sendNudge(settings, tgUser, second);
+                    reminderService.recordSent(settings.getUserId(),
+                            second ? ReminderType.FIRST_DISH_SECOND : ReminderType.FIRST_DISH_FIRST, now);
+                });
     }
 
     private void sendNudge(UserSettings settings, TelegramUser tgUser, boolean second) {
