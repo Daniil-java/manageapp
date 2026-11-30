@@ -16,13 +16,16 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
  * Шедулер для напоминаний о приеме пищи.
- * Не напоминает, если блюдо записано за последний интервал (человек недавно ел),
- * и тем, кто не записывал еду {@value #INACTIVE_DAYS} дней — перестал пользоваться ботом.
- * Тихие часы, «новичку не больше одного в день» и «молчим после трёх без ответа» — {@link ReminderService}.
+ * Подсказка внутри дня, который человек уже ведёт: напоминает, только если сегодня (по его времени) блюдо
+ * уже записано и с него прошёл интервал. Кто сегодня ничего не записал — того зовут напоминания о возврате
+ * (RetentionReminderSchedulerProcessor), а не «давно не ел» каждые 3 часа.
+ * Новичкам (первые 14 дней) не шлётся: им — свои напоминания первых дней, по одному в день.
+ * Тихие часы — {@link ReminderService}.
  */
 @Component
 @AllArgsConstructor
@@ -34,7 +37,6 @@ public class MealReminderSchedulerProcessor implements ScheduleProcessor {
     private final DishService dishService;
     private final CalorieTexts calorieTexts;
     private final ReminderService reminderService;
-    static final int INACTIVE_DAYS = 7;
 
     @Override
     public void process() {
@@ -63,6 +65,9 @@ public class MealReminderSchedulerProcessor implements ScheduleProcessor {
         if (!settings.isRemindersEnabled() || !settings.isMealReminderEnabled()) {
             return;
         }
+        if (ReminderService.isNewbie(settings, nowUtc)) {
+            return;
+        }
 
         Instant lastReminderUtc = settings.getMealLastReminderUtc();
 
@@ -80,9 +85,11 @@ public class MealReminderSchedulerProcessor implements ScheduleProcessor {
             }
         }
 
-        // Последнее блюдо: давно — пользователь ушёл, недавно — «давно не ел» было бы неправдой
+        // Последнее блюдо: не сегодня — день не ведёт (его зовут напоминания о возврате),
+        // недавно — «давно не ел» было бы неправдой
         Instant lastDish = dishService.getLastDishTimeOrNull(settings.getUserId());
-        if (lastDish == null || lastDish.isBefore(nowUtc.minus(Duration.ofDays(INACTIVE_DAYS)))) {
+        ZoneId zone = settings.getZoneId();
+        if (lastDish == null || lastDish.isBefore(nowUtc.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant())) {
             return;
         }
         if (lastDish.isAfter(nowUtc.minus(Duration.ofMinutes(settings.getMealReminderIntervalMinutes())))) {

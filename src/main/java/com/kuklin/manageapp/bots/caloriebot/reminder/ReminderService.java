@@ -14,7 +14,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Общие правила для всех напоминаний калорийного бота и их журнал. Каждый шедулер решает сам, «пора ли»
@@ -24,6 +27,8 @@ import java.util.List;
  *     <li>новичку (первые {@link #NEWBIE_PERIOD}) — не больше одного напоминания за календарный день;</li>
  *     <li>{@link #MAX_IGNORED} напоминания подряд без записанного после них блюда — молчим, пока не запишет.</li>
  * </ul>
+ * Последние два правила считают только напоминания, зовущие вернуться ({@link ReminderType#isRetention()}):
+ * «давно не ел» внутри дня с записями ограничено своим интервалом и не должно глушить «вернись» назавтра.
  * Ушедшее напоминание записывается в журнал ({@link #recordSent}); блюдо в течение {@link #ACTED_WINDOW}
  * после него отмечает его сработавшим — отсюда строка «после напоминаний записали» в /utmstats.
  * Итоги дня сюда не входят: это отчёт по уже записанному дню, а не просьба вернуться.
@@ -37,6 +42,9 @@ public class ReminderService {
     static final Duration NEWBIE_PERIOD = Duration.ofDays(14);
     static final int MAX_IGNORED = 3;
     public static final Duration ACTED_WINDOW = Duration.ofHours(3);
+    static final Set<ReminderType> RETENTION_TYPES = Arrays.stream(ReminderType.values())
+            .filter(ReminderType::isRetention)
+            .collect(Collectors.toUnmodifiableSet());
 
     private final ReminderLogRepository reminderLogRepository;
     private final DishService dishService;
@@ -56,7 +64,7 @@ public class ReminderService {
         Long userId = settings.getUserId();
         if (isNewbie(settings, now)) {
             Instant startOfDay = local.toLocalDate().atStartOfDay(zone).toInstant();
-            if (reminderLogRepository.countByAppUserIdAndSentAtGreaterThanEqual(userId, startOfDay) > 0) {
+            if (countRetentionSince(userId, startOfDay) > 0) {
                 return false;
             }
         }
@@ -64,12 +72,26 @@ public class ReminderService {
         Instant lastDish = dishService.getLastDishTimeOrNull(userId);
         Instant since = lastDish != null ? lastDish
                 : settings.getCreatedAt() != null ? settings.getCreatedAt() : Instant.EPOCH;
-        long ignored = reminderLogRepository.countByAppUserIdAndSentAtGreaterThanEqual(userId, since);
+        long ignored = countRetentionSince(userId, since);
         if (ignored >= MAX_IGNORED) {
             log.debug("[Reminder] userId={} ignored {} reminders, keeping quiet", userId, ignored);
             return false;
         }
         return true;
+    }
+
+    /** Уходило ли пользователю напоминание типа начиная с since — «одно за пропуск», «одно за всё время». */
+    public boolean hasSent(Long appUserId, ReminderType type, Instant since) {
+        return reminderLogRepository.existsByAppUserIdAndTypeAndSentAtGreaterThanEqual(appUserId, type, since);
+    }
+
+    /** Новичок — пришёл меньше {@link #NEWBIE_PERIOD} назад. Дата прихода неизвестна — не новичок. */
+    public static boolean isNewbie(UserSettings settings, Instant now) {
+        return settings.getCreatedAt() != null && settings.getCreatedAt().isAfter(now.minus(NEWBIE_PERIOD));
+    }
+
+    private long countRetentionSince(Long userId, Instant since) {
+        return reminderLogRepository.countByAppUserIdAndTypeInAndSentAtGreaterThanEqual(userId, RETENTION_TYPES, since);
     }
 
     /** Напоминание ушло — в журнал. */
@@ -106,7 +128,4 @@ public class ReminderService {
         return stats;
     }
 
-    private static boolean isNewbie(UserSettings settings, Instant now) {
-        return settings.getCreatedAt() != null && settings.getCreatedAt().isAfter(now.minus(NEWBIE_PERIOD));
-    }
 }

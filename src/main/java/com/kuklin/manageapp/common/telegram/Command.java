@@ -52,6 +52,7 @@ public enum Command {
     CALORIE_HELP("/help", BotIdentifier.CALORIE_BOT),
     CALORIE_INTRO("/intro", BotIdentifier.CALORIE_BOT),
     CALORIE_SAMPLE_DISH("/sampledish", BotIdentifier.CALORIE_BOT),
+    CALORIE_REPEAT_DISH("/repeatdish", BotIdentifier.CALORIE_BOT),
 
     //==========================PAYMENT============================
     PAYMENT_PRE_CHECK_QUERY("precheckquerynotcommand", BotIdentifier.PAYMENT),

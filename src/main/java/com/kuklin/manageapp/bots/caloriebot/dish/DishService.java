@@ -372,6 +372,33 @@ public class DishService {
     }
 
     /**
+     * Записать ещё раз своё блюдо (кнопка «🔁 Как вчера» в утреннем напоминании): копия с тем же КБЖУ, весом
+     * и порциями, время — сейчас. null — блюда нет, оно чужое (id приходит в callback_data) или суточный лимит.
+     */
+    @Transactional
+    public Dish repeatDishOrNull(Long userId, Long dishId) {
+        Dish source = dishRepository.findByIdAndUserId(dishId, userId).orElse(null);
+        if (source == null || isDailyDishLimitReached(userId)) return null;
+        Dish copy = new Dish()
+                .setUserId(userId)
+                .setName(source.getName())
+                .setEmojiIcon(source.getEmojiIcon())
+                .setCalories(source.getCalories())
+                .setProteins(source.getProteins())
+                .setFats(source.getFats())
+                .setCarbohydrates(source.getCarbohydrates())
+                .setFiber(source.getFiber())
+                .setMicronutrients(source.getMicronutrients() == null ? null : new HashMap<>(source.getMicronutrients()))
+                .setWeight(source.getWeight())
+                .setPortions(source.getPortions())
+                .setPortionWeight(source.getPortionWeight())
+                .setCategory(source.getCategory())
+                .setAiConfidence(source.getAiConfidence());
+        markDishAdded(userId);
+        return dishRepository.save(copy);
+    }
+
+    /**
      * Изменить вес порции на percentDelta процентов (бот, кнопки ±10%).
      * null — блюда нет или оно чужое: id приходит в callback_data, а её клиент может подделать.
      * Процент не ограничиваем — подделать его можно только для своего блюда; ниже нуля вес не уйдёт.

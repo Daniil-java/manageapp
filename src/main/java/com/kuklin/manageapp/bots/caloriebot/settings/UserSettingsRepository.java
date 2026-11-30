@@ -109,6 +109,24 @@ public interface UserSettingsRepository extends JpaRepository<UserSettings, Long
                                                     @Param("botIdentifier") String botIdentifier);
 
     /**
+     * Кому могут понадобиться напоминания первых дней, серии и возврата (RetentionReminderSchedulerProcessor):
+     * блюдо записано позже dishAfter, напоминания не выключены, бот не заблокирован.
+     */
+    @Query(value = """
+            SELECT u.* FROM user_settings u
+            WHERE u.reminders_enabled = true
+              AND EXISTS (SELECT 1 FROM dishes d WHERE d.user_id = u.user_id AND d.created > :dishAfter)
+              AND u.user_id IN (
+                  SELECT tu.app_user_id
+                  FROM telegram_users tu
+                  WHERE tu.is_bot_blocked = false
+                    AND tu.bot_identifier = :botIdentifier
+              )
+            """, nativeQuery = true)
+    List<UserSettings> findRetentionReminderCandidates(@Param("dishAfter") Instant dishAfter,
+                                                       @Param("botIdentifier") String botIdentifier);
+
+    /**
      * Занять напоминание о первом блюде: счётчик меняется, только если он ещё sentCount — два параллельных
      * запуска шедулера не отправят одно напоминание дважды.
      *

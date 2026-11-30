@@ -21,6 +21,7 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMa
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Напоминания новичку, который так и не записал ни одного блюда. Обычное напоминание о еде
@@ -28,9 +29,11 @@ import java.time.Instant;
  * <ol>
  *     <li>через {@link #FIRST_AFTER} после прихода;</li>
  *     <li>на следующий день, в обед ({@link #LUNCH_FROM}–{@link #LUNCH_TO} по времени пользователя), но не раньше
- *     {@link #SECOND_AFTER} после прихода — пришедший до ~20:00 получит его завтра, позже — послезавтра.</li>
+ *     {@link #SECOND_AFTER} после прихода — пришедший до ~20:00 получит его завтра, позже — послезавтра;</li>
+ *     <li>на 3–4 день, тоже в обед, не раньше {@link #THIRD_AFTER} после прихода — другой заход:
+ *     «ничего не взвешивай, просто сфоткай тарелку».</li>
  * </ol>
- * Больше двух не шлём, пришедшим раньше
+ * Больше трёх не шлём, пришедшим раньше
  * {@link #CANDIDATE_WINDOW} не шлём — старые пользователи без блюд их не получат.
  * Первое блюдо останавливает напоминания: такие пользователи не попадают в выборку.
  * Тихие часы и «не больше одного в день» — общие правила {@link ReminderService}, там же журнал.
@@ -43,8 +46,13 @@ import java.time.Instant;
 public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
     static final Duration FIRST_AFTER = Duration.ofHours(3);
     static final Duration SECOND_AFTER = Duration.ofHours(16);
-    static final Duration CANDIDATE_WINDOW = Duration.ofDays(3);
-    static final int MAX_NUDGES = 2;
+    static final Duration THIRD_AFTER = Duration.ofHours(60);
+    static final Duration CANDIDATE_WINDOW = Duration.ofDays(5);
+    static final int MAX_NUDGES = 3;
+    private static final List<ReminderType> TYPES = List.of(
+            ReminderType.FIRST_DISH_FIRST, ReminderType.FIRST_DISH_SECOND, ReminderType.FIRST_DISH_THIRD);
+    private static final List<String> TEXT_KEYS = List.of(BotTextKeys.REMINDER_FIRST_DISH_FIRST,
+            BotTextKeys.REMINDER_FIRST_DISH_SECOND, BotTextKeys.REMINDER_FIRST_DISH_THIRD);
     static final int LUNCH_FROM = 12;
     static final int LUNCH_TO = 15;
 
@@ -76,39 +84,40 @@ public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
         int hour = now.atZone(settings.getZoneId()).getHour();
         Duration age = Duration.between(settings.getCreatedAt(), now);
         int sent = settings.getFirstDishNudgeCount();
-        // Первое проспали (пришёл поздно вечером, ночь) и уже завтра — сразу второе, первое не догоняем
-        boolean second = sent > 0 || age.compareTo(SECOND_AFTER) >= 0;
-        if (second) {
-            if (age.compareTo(SECOND_AFTER) < 0 || hour < LUNCH_FROM || hour >= LUNCH_TO) {
-                return;
-            }
-        } else if (age.compareTo(FIRST_AFTER) < 0) {
-            return;
+        boolean lunch = hour >= LUNCH_FROM && hour < LUNCH_TO;
+        int nudge; // какое по счёту шлём: 1, 2 или 3
+        if (sent >= 2) {
+            if (age.compareTo(THIRD_AFTER) < 0 || !lunch) return;
+            nudge = 3;
+        } else if (sent > 0 || age.compareTo(SECOND_AFTER) >= 0) {
+            // Первое проспали (пришёл поздно вечером, ночь) и уже завтра — сразу второе, первое не догоняем
+            if (age.compareTo(SECOND_AFTER) < 0 || !lunch) return;
+            nudge = 2;
+        } else {
+            if (age.compareTo(FIRST_AFTER) < 0) return;
+            nudge = 1;
         }
 
         if (!reminderService.isAllowed(settings, now)) {
             return;
         }
-        int newCount = second ? MAX_NUDGES : 1;
-        if (!userSettingsService.claimFirstDishNudge(settings.getUserId(), sent, newCount)) {
+        if (!userSettingsService.claimFirstDishNudge(settings.getUserId(), sent, nudge)) {
             return;
         }
         telegramUserService.findByAppUserIdAndBotIdentifier(settings.getUserId(), BotIdentifier.CALORIE_BOT)
                 .ifPresent(tgUser -> {
-                    sendNudge(settings, tgUser, second);
-                    reminderService.recordSent(settings.getUserId(),
-                            second ? ReminderType.FIRST_DISH_SECOND : ReminderType.FIRST_DISH_FIRST, now);
+                    sendNudge(settings, tgUser, nudge);
+                    reminderService.recordSent(settings.getUserId(), TYPES.get(nudge - 1), now);
                 });
     }
 
-    private void sendNudge(UserSettings settings, TelegramUser tgUser, boolean second) {
+    private void sendNudge(UserSettings settings, TelegramUser tgUser, int nudge) {
         if (settings.getLanguage() == null) {
             startUpdateHandler.sendLanguageQuestion(tgUser.getTelegramId(), tgUser.getLanguageCode());
             return;
         }
         Long userId = settings.getUserId();
-        String key = second ? BotTextKeys.REMINDER_FIRST_DISH_SECOND : BotTextKeys.REMINDER_FIRST_DISH_FIRST;
-        calorieTelegramBot.sendReturnedMessage(tgUser.getTelegramId(), texts.get(userId, key),
+        calorieTelegramBot.sendReturnedMessage(tgUser.getTelegramId(), texts.get(userId, TEXT_KEYS.get(nudge - 1)),
                 buildKeyboardOrNull(settings), null);
     }
 

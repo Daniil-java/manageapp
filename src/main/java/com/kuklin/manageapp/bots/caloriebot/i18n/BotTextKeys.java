@@ -445,4 +445,15 @@ public final class BotTextKeys {
     public static final String REMINDER_MEAL = "reminder.meal";
     public static final String REMINDER_FIRST_DISH_FIRST = "reminder.first-dish.first";
     public static final String REMINDER_FIRST_DISH_SECOND = "reminder.first-dish.second";
+    public static final String REMINDER_FIRST_DISH_THIRD = "reminder.first-dish.third";
+    public static final String REMINDER_FIRST_DAY_EVENING = "reminder.first-day-evening";
+    public static final String REMINDER_FIRST_DAY_EVENING_NORM = "reminder.first-day-evening.norm";
+    public static final String REMINDER_SECOND_DAY = "reminder.second-day";
+    public static final String REMINDER_SECOND_DAY_SAME = "reminder.second-day.same";
+    public static final String REMINDER_SECOND_DAY_BUTTON = "reminder.second-day.button";
+    public static final String REMINDER_STREAK_AT_RISK = "reminder.streak-at-risk";
+    public static final String REMINDER_COMEBACK_DAY = "reminder.comeback-day";
+    public static final String REMINDER_COMEBACK_LONG = "reminder.comeback-long";
+    public static final String REMINDER_COMEBACK_LONG_BEST = "reminder.comeback-long.best";
+    public static final String DISH_REPEAT_FAILED = "dish.repeat.failed";
 }

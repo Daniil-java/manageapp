@@ -51,6 +51,12 @@ public class UtmReportService {
     private static final Map<ReminderType, String> REMINDER_LABELS = Map.of(
             ReminderType.FIRST_DISH_FIRST, "без блюд, 1-е",
             ReminderType.FIRST_DISH_SECOND, "без блюд, 2-е",
+            ReminderType.FIRST_DISH_THIRD, "без блюд, 3-е",
+            ReminderType.FIRST_DAY_EVENING, "вечер 1-го дня",
+            ReminderType.SECOND_DAY, "второй день",
+            ReminderType.STREAK_AT_RISK, "серия под угрозой",
+            ReminderType.COMEBACK_DAY, "пропустил день",
+            ReminderType.COMEBACK_LONG, "пропал 4–5 дн.",
             ReminderType.MEAL, "давно не ел");
 
     private final UtmReportRepository utmReportRepository;

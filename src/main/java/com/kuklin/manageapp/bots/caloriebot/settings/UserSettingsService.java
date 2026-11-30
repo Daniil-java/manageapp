@@ -361,6 +361,11 @@ public class UserSettingsService {
                 BotIdentifier.CALORIE_BOT.name());
     }
 
+    /** Записывали блюда позже dishAfter (RetentionReminderSchedulerProcessor). */
+    public List<UserSettings> findRetentionReminderCandidates(Instant dishAfter) {
+        return userSettingsRepository.findRetentionReminderCandidates(dishAfter, BotIdentifier.CALORIE_BOT.name());
+    }
+
     /** @see UserSettingsRepository#claimFirstDishNudge */
     public boolean claimFirstDishNudge(Long userId, int sentCount, int newCount) {
         return userSettingsRepository.claimFirstDishNudge(userId, sentCount, newCount) > 0;

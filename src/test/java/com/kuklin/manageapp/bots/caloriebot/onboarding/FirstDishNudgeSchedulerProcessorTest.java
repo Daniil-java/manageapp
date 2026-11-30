@@ -180,12 +180,42 @@ class FirstDishNudgeSchedulerProcessorTest {
     @Test
     void anotherReminderTodayBlocksNudgeWithoutClaim() {
         candidate(DAY1_10, 0);
-        when(reminderLog.countByAppUserIdAndSentAtGreaterThanEqual(eq(USER_ID), any())).thenReturn(1L);
+        when(reminderLog.countByAppUserIdAndTypeInAndSentAtGreaterThanEqual(eq(USER_ID), any(), any())).thenReturn(1L);
 
         processor.processAt(DAY1_10.plus(Duration.ofHours(3)));
 
         verifyNoInteractions(bot);
         verify(settingsService, never()).claimFirstDishNudge(anyLong(), anyInt(), anyInt());
+    }
+
+    @Test
+    void thirdNudgeOnDayFourAtLunch() {
+        candidate(DAY1_10, 2);
+
+        processor.processAt(Instant.parse("2026-11-09T13:00:00Z"));
+
+        verify(settingsService).claimFirstDishNudge(USER_ID, 2, 3);
+        verifySent(BotTextKeys.REMINDER_FIRST_DISH_THIRD);
+        verify(reminderLog).save(argThat((ReminderLog log) -> log.getType() == ReminderType.FIRST_DISH_THIRD));
+    }
+
+    @Test
+    void thirdNudgeWaitsSixtyHours() {
+        candidate(DAY1_10, 2);
+
+        // Третий день в обед — прошло 51 ч, рано
+        processor.processAt(Instant.parse("2026-11-08T13:00:00Z"));
+
+        verifyNoInteractions(bot);
+    }
+
+    @Test
+    void thirdNudgeOnlyAtLunch() {
+        candidate(DAY1_10, 2);
+
+        processor.processAt(Instant.parse("2026-11-09T10:00:00Z"));
+
+        verifyNoInteractions(bot);
     }
 
     @Test

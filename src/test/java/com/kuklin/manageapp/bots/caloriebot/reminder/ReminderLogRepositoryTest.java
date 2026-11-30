@@ -43,14 +43,20 @@ class ReminderLogRepositoryTest extends PostgresRepositoryTest {
     }
 
     @Test
-    void countsRemindersSinceMoment() {
+    void countsRetentionRemindersSinceMoment() {
         long userId = 201;
         sent(userId, ReminderType.FIRST_DISH_FIRST, NOW.minus(Duration.ofDays(1)));
         sent(userId, ReminderType.FIRST_DISH_SECOND, NOW);
+        sent(userId, ReminderType.MEAL, NOW);
 
-        assertThat(repository.countByAppUserIdAndSentAtGreaterThanEqual(userId, NOW.minus(Duration.ofHours(1))))
-                .isEqualTo(1);
-        assertThat(repository.countByAppUserIdAndSentAtGreaterThanEqual(userId, Instant.EPOCH)).isEqualTo(2);
+        assertThat(repository.countByAppUserIdAndTypeInAndSentAtGreaterThanEqual(userId,
+                ReminderService.RETENTION_TYPES, NOW.minus(Duration.ofHours(1)))).isEqualTo(1);
+        assertThat(repository.countByAppUserIdAndTypeInAndSentAtGreaterThanEqual(userId,
+                ReminderService.RETENTION_TYPES, Instant.EPOCH)).isEqualTo(2);
+        assertThat(repository.existsByAppUserIdAndTypeAndSentAtGreaterThanEqual(userId,
+                ReminderType.FIRST_DISH_FIRST, NOW.minus(Duration.ofHours(1)))).isFalse();
+        assertThat(repository.existsByAppUserIdAndTypeAndSentAtGreaterThanEqual(userId,
+                ReminderType.MEAL, NOW)).isTrue();
     }
 
     @Test

@@ -170,21 +170,22 @@ class CalorieRemindersInactiveUsersTest {
         }
 
         @Test
-        void threeIgnoredRemindersKeepQuiet() {
+        void newbieGetsNoMealReminder() {
+            settings.setCreatedAt(Instant.now().minus(Duration.ofDays(2)));
             lastDish(Instant.now().minus(Duration.ofHours(4)));
-            when(reminderLog.countByAppUserIdAndSentAtGreaterThanEqual(eq(USER_ID), any())).thenReturn(3L);
 
             processor.process();
 
             verify(bot, never()).sendReturnedMessage(anyLong(), anyString());
-            verify(reminderLog, never()).save(any());
         }
+
+        private UserSettings settings;
 
         @BeforeEach
         void settings() {
             // Пояс, где сейчас полдень — вне тихих часов 23:00–09:00
             int utcHour = ZonedDateTime.now(ZoneOffset.UTC).getHour();
-            UserSettings settings = new UserSettings().setUserId(USER_ID)
+            settings = new UserSettings().setUserId(USER_ID)
                     .setTimezoneId(ZoneOffset.ofHours(12 - utcHour).getId())
                     .setRemindersEnabled(true).setMealReminderEnabled(true).setMealReminderIntervalMinutes(180);
             when(userSettingsService.getAllUserSettingWithEnabledMealReminder()).thenReturn(List.of(settings));
@@ -221,8 +222,9 @@ class CalorieRemindersInactiveUsersTest {
         }
 
         @Test
-        void inactiveForWeekNoReminder() {
-            lastDish(Instant.now().minus(Duration.ofDays(MealReminderSchedulerProcessor.INACTIVE_DAYS)).minusSeconds(60));
+        void nothingLoggedTodayNoReminder() {
+            // Последнее блюдо вчера (сейчас у пользователя полдень) — его зовут напоминания о возврате
+            lastDish(Instant.now().minus(Duration.ofHours(13)));
 
             processor.process();
 

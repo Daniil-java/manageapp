@@ -9,14 +9,19 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /** Только через ReminderService. */
 @Repository
 public interface ReminderLogRepository extends JpaRepository<ReminderLog, Long> {
 
-    /** Сколько напоминаний ушло пользователю начиная с from. */
-    long countByAppUserIdAndSentAtGreaterThanEqual(Long appUserId, Instant from);
+    /** Сколько напоминаний типов types ушло пользователю начиная с from. */
+    long countByAppUserIdAndTypeInAndSentAtGreaterThanEqual(Long appUserId, Collection<ReminderType> types,
+                                                           Instant from);
+
+    /** Уходило ли пользователю напоминание типа начиная с from. */
+    boolean existsByAppUserIdAndTypeAndSentAtGreaterThanEqual(Long appUserId, ReminderType type, Instant from);
 
     /**
      * Блюдо записано в now: отмечает напоминания, ушедшие с since и ещё не отмеченные.

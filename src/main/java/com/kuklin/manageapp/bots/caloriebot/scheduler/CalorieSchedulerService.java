@@ -1,6 +1,7 @@
 package com.kuklin.manageapp.bots.caloriebot.scheduler;
 
 import com.kuklin.manageapp.bots.caloriebot.onboarding.FirstDishNudgeSchedulerProcessor;
+import com.kuklin.manageapp.bots.caloriebot.reminder.retention.RetentionReminderSchedulerProcessor;
 import com.kuklin.manageapp.bots.caloriebot.settings.MealReminderSchedulerProcessor;
 import com.kuklin.manageapp.bots.caloriebot.report.DailySummarySchedulerProcessor;
 import com.kuklin.manageapp.bots.caloriebot.subscription.PremiumEndingSchedulerProcessor;
@@ -21,6 +22,7 @@ public class CalorieSchedulerService {
     private final DailySummarySchedulerProcessor dailySummarySchedulerProcessor;
     private final MealReminderSchedulerProcessor mealReminderSchedulerProcessor;
     private final FirstDishNudgeSchedulerProcessor firstDishNudgeSchedulerProcessor;
+    private final RetentionReminderSchedulerProcessor retentionReminderSchedulerProcessor;
     private final PremiumEndingSchedulerProcessor premiumEndingSchedulerProcessor;
     private final SupportGroupService supportGroupService;
 
@@ -46,6 +48,13 @@ public class CalorieSchedulerService {
     public void firstDishNudgeSchedulerProcessor() {
         getInfo(firstDishNudgeSchedulerProcessor.getSchedulerName());
         firstDishNudgeSchedulerProcessor.process();
+    }
+
+    // Первые дни, серия под угрозой, возврат пропавших — окна по 3 часа, раз в 20 минут хватает
+    @Scheduled(cron = "0 5/20 * * * *")
+    public void retentionReminderSchedulerProcessor() {
+        getInfo(retentionReminderSchedulerProcessor.getSchedulerName());
+        retentionReminderSchedulerProcessor.process();
     }
 
     // «Premium скоро закончится» — раз в полчаса хватает: окно предупреждения — 30 часов

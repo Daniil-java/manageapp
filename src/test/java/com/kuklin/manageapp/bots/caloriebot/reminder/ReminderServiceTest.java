@@ -31,7 +31,7 @@ class ReminderServiceTest {
     }
 
     private void sentSince(Instant from, long count) {
-        when(repository.countByAppUserIdAndSentAtGreaterThanEqual(USER_ID, from)).thenReturn(count);
+        when(repository.countByAppUserIdAndTypeInAndSentAtGreaterThanEqual(USER_ID, ReminderService.RETENTION_TYPES, from)).thenReturn(count);
     }
 
     @Test
@@ -94,7 +94,7 @@ class ReminderServiceTest {
     @Test
     void unknownJoinDateIsNotNewbie() {
         UserSettings settings = user(null);
-        when(repository.countByAppUserIdAndSentAtGreaterThanEqual(eq(USER_ID), eq(MOSCOW_MIDNIGHT))).thenReturn(5L);
+        when(repository.countByAppUserIdAndTypeInAndSentAtGreaterThanEqual(eq(USER_ID), any(), eq(MOSCOW_MIDNIGHT))).thenReturn(5L);
 
         assertThat(service.isAllowed(settings, NOON)).isTrue();
     }
