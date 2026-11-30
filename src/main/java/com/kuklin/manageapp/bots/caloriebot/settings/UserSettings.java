@@ -27,6 +27,9 @@ public class UserSettings {
     public static final boolean DEF_MEAL_REMINDER_ENABLED = false;
     public static final int DEF_MEAL_REMINDER_INTERVAL_MIN = 180; // 3 часа
 
+    // напоминания первых дней, серии и возврата — включены всем, выключаются в настройках или кнопкой под ними
+    public static final boolean DEF_RETENTION_REMINDERS_ENABLED = true;
+
     @Id
     private Long userId;
 
@@ -52,6 +55,13 @@ public class UserSettings {
      */
     @Column(name = "daily_last_reminder")
     private Instant dailyLastReminder;
+
+    /**
+     * Мотивирующие напоминания (ReminderType.retention): пинки новичку без блюд, первые дни, итоги недели,
+     * серия под угрозой, возврат пропавших. Общий выключатель remindersEnabled глушит и их.
+     */
+    @Column(name = "retention_reminders_enabled", nullable = false)
+    private boolean retentionRemindersEnabled = DEF_RETENTION_REMINDERS_ENABLED;
 
     // --- Напоминание о еде, если давно не ел ---
     @Column(name = "meal_reminder_enabled", nullable = false)
@@ -152,7 +162,8 @@ public class UserSettings {
                 .setDailySummaryHour(DEF_DAILY_SUMMARY_HOUR)
 
                 .setMealReminderEnabled(DEF_MEAL_REMINDER_ENABLED)
-                .setMealReminderIntervalMinutes(DEF_MEAL_REMINDER_INTERVAL_MIN);
+                .setMealReminderIntervalMinutes(DEF_MEAL_REMINDER_INTERVAL_MIN)
+                .setRetentionRemindersEnabled(DEF_RETENTION_REMINDERS_ENABLED);
     }
 
 }

@@ -7,6 +7,7 @@ import com.kuklin.manageapp.bots.caloriebot.onboarding.telegram.SampleDishCalori
 import com.kuklin.manageapp.bots.caloriebot.onboarding.telegram.StartUpdateHandler;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
+import com.kuklin.manageapp.bots.caloriebot.settings.telegram.CalorieRemindersSettingsHandler;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettings;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService;
 import com.kuklin.manageapp.common.entities.TelegramUser;
@@ -63,6 +64,7 @@ public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
     private final StartUpdateHandler startUpdateHandler;
     private final SampleDishCalorieUpdateHandler sampleDishHandler;
     private final ReminderService reminderService;
+    private final CalorieRemindersSettingsHandler remindersSettings;
 
     @Override
     public void process() {
@@ -118,15 +120,16 @@ public class FirstDishNudgeSchedulerProcessor implements ScheduleProcessor {
         }
         Long userId = settings.getUserId();
         calorieTelegramBot.sendReturnedMessage(tgUser.getTelegramId(), texts.get(userId, TEXT_KEYS.get(nudge - 1)),
-                buildKeyboardOrNull(settings), null);
+                buildKeyboard(settings), null);
     }
 
-    /** «Посмотреть пример» — кто ещё не смотрел; посмотревшим — без кнопок. */
-    private InlineKeyboardMarkup buildKeyboardOrNull(UserSettings settings) {
-        if (settings.getFirstDishSampleAt() != null) return null;
-        return TelegramKeyboard.builder()
-                .row(sampleDishHandler.buildSampleButton(texts.languageOf(settings.getUserId())))
-                .build();
+    /** «Посмотреть пример» — кто ещё не смотрел; ниже всем — «🔕 Не напоминать». */
+    private InlineKeyboardMarkup buildKeyboard(UserSettings settings) {
+        TelegramKeyboard.TelegramKeyboardBuilder builder = TelegramKeyboard.builder();
+        if (settings.getFirstDishSampleAt() == null) {
+            builder.row(sampleDishHandler.buildSampleButton(texts.languageOf(settings.getUserId())));
+        }
+        return builder.row(remindersSettings.buildMuteButton(settings.getUserId())).build();
     }
 
     @Override

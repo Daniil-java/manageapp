@@ -6,6 +6,8 @@ import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
+import com.kuklin.manageapp.bots.caloriebot.settings.telegram.CalorieRemindersSettingsHandler;
+import com.kuklin.manageapp.common.telegram.keyboard.TelegramKeyboard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -31,6 +33,7 @@ public class ComebackLongReminder implements RetentionReminder {
     private final CalorieTexts texts;
     private final DishService dishService;
     private final ReminderService reminderService;
+    private final CalorieRemindersSettingsHandler remindersSettings;
 
     @Override
     public ReminderType getType() {
@@ -54,6 +57,7 @@ public class ComebackLongReminder implements RetentionReminder {
         String text = best >= MIN_BEST_STREAK
                 ? texts.get(userId, BotTextKeys.REMINDER_COMEBACK_LONG_BEST, days, best)
                 : texts.get(userId, BotTextKeys.REMINDER_COMEBACK_LONG, days);
-        calorieTelegramBot.sendReturnedMessage(context.getChatId(), text);
+        calorieTelegramBot.sendReturnedMessage(context.getChatId(), text,
+                TelegramKeyboard.builder().row(remindersSettings.buildMuteButton(context.getUserId())).build(), null);
     }
 }

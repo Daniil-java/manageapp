@@ -28,16 +28,31 @@ public class SettingsTexts extends AbstractBotTexts {
                 + "\n\n"
                 + buildDailySummaryText(settings, language, true)
                 + "\n\n"
-                + buildMealReminderText(settings, language);
+                + buildMealReminderText(settings, language)
+                + "\n\n"
+                + buildRetentionRemindersText(settings, language, false);
     }
 
-    /** Экран напоминаний: общий статус, итоги дня, напоминания о еде. */
+    /** Экран напоминаний: общий статус, итоги дня, напоминания о еде, мотивирующие. */
     public String buildRemindersText(UserSettings settings, AppLanguage language) {
         return getRemindersStatus(settings, language)
                 + "\n\n"
                 + buildDailySummaryText(settings, language, false)
                 + "\n\n"
-                + buildMealReminderText(settings, language);
+                + buildMealReminderText(settings, language)
+                + "\n\n"
+                + buildRetentionRemindersText(settings, language, false);
+    }
+
+    /**
+     * «💪 Мотивирующие напоминания: 🟢 включены». withHint — пояснить, что это за напоминания
+     * (на их собственном экране).
+     */
+    public String buildRetentionRemindersText(UserSettings settings, AppLanguage language, boolean withHint) {
+        String state = texts.get(language, settings.isRetentionRemindersEnabled()
+                ? BotTextKeys.SETTINGS_RETENTION_ON
+                : BotTextKeys.SETTINGS_RETENTION_OFF);
+        return withHint ? state + "\n\n" + texts.get(language, BotTextKeys.SETTINGS_RETENTION_HINT) : state;
     }
 
     /** «📊 Итоги дня: 🟢 включены / ⏰ Время: 21:00». withLocalMark — приписать «(локальное)», как на экране настроек. */

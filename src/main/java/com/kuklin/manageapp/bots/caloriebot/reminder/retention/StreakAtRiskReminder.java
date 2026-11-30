@@ -5,7 +5,9 @@ import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
+import com.kuklin.manageapp.bots.caloriebot.settings.telegram.CalorieRemindersSettingsHandler;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.StreakDto;
+import com.kuklin.manageapp.common.telegram.keyboard.TelegramKeyboard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -26,6 +28,7 @@ public class StreakAtRiskReminder implements RetentionReminder {
     private final CalorieTelegramBot calorieTelegramBot;
     private final CalorieTexts texts;
     private final ReminderService reminderService;
+    private final CalorieRemindersSettingsHandler remindersSettings;
 
     @Override
     public ReminderType getType() {
@@ -46,6 +49,7 @@ public class StreakAtRiskReminder implements RetentionReminder {
     @Override
     public void send(RetentionContext context) {
         calorieTelegramBot.sendReturnedMessage(context.getChatId(),
-                texts.get(context.getUserId(), BotTextKeys.REMINDER_STREAK_AT_RISK, context.getStreak().current()));
+                texts.get(context.getUserId(), BotTextKeys.REMINDER_STREAK_AT_RISK, context.getStreak().current()),
+                TelegramKeyboard.builder().row(remindersSettings.buildMuteButton(context.getUserId())).build(), null);
     }
 }

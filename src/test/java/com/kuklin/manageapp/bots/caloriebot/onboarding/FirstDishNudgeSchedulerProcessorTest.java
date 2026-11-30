@@ -12,11 +12,13 @@ import com.kuklin.manageapp.bots.caloriebot.onboarding.telegram.SampleDishCalori
 import com.kuklin.manageapp.bots.caloriebot.onboarding.telegram.StartUpdateHandler;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettings;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService;
+import com.kuklin.manageapp.bots.caloriebot.settings.telegram.CalorieRemindersSettingsHandler;
 import com.kuklin.manageapp.common.entities.TelegramUser;
 import com.kuklin.manageapp.common.services.TelegramUserService;
 import com.kuklin.manageapp.common.telegram.BotIdentifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 
 import java.time.Duration;
@@ -42,15 +44,18 @@ class FirstDishNudgeSchedulerProcessorTest {
     private final SampleDishCalorieUpdateHandler sampleDishHandler = mock(SampleDishCalorieUpdateHandler.class);
     // Правила настоящие, журнал — мок: по умолчанию пустой
     private final ReminderLogRepository reminderLog = mock(ReminderLogRepository.class);
+    private final CalorieRemindersSettingsHandler remindersSettings = mock(CalorieRemindersSettingsHandler.class);
     private final ReminderService reminderService = new ReminderService(reminderLog, mock(DishService.class));
     private final FirstDishNudgeSchedulerProcessor processor = new FirstDishNudgeSchedulerProcessor(
-            settingsService, telegramUserService, bot, texts, startUpdateHandler, sampleDishHandler, reminderService);
+            settingsService, telegramUserService, bot, texts, startUpdateHandler, sampleDishHandler, reminderService,
+            remindersSettings);
 
     @BeforeEach
     void setUp() {
         TelegramUser tgUser = mock(TelegramUser.class);
         when(tgUser.getTelegramId()).thenReturn(CHAT_ID);
         when(tgUser.getLanguageCode()).thenReturn("es");
+        when(remindersSettings.buildMuteButton(USER_ID)).thenReturn(new InlineKeyboardButton("mute"));
         when(telegramUserService.findByAppUserIdAndBotIdentifier(USER_ID, BotIdentifier.CALORIE_BOT))
                 .thenReturn(Optional.of(tgUser));
         when(texts.get(eq(USER_ID), anyString())).thenAnswer(inv -> inv.getArgument(1));
@@ -86,16 +91,22 @@ class FirstDishNudgeSchedulerProcessorTest {
         processor.processAt(DAY1_10.plus(Duration.ofHours(3)));
 
         verify(settingsService).claimFirstDishNudge(USER_ID, 0, 1);
-        verify(bot).sendReturnedMessage(eq(CHAT_ID), eq(BotTextKeys.REMINDER_FIRST_DISH_FIRST), notNull(), isNull());
+        verify(bot).sendReturnedMessage(eq(CHAT_ID), eq(BotTextKeys.REMINDER_FIRST_DISH_FIRST),
+                argThat((InlineKeyboardMarkup k) -> getButtonTexts(k).equals(List.of("sample", "mute"))), isNull());
     }
 
     @Test
-    void sampleAlreadySeenNudgeWithoutButtons() {
+    void sampleAlreadySeenNudgeWithMuteButtonOnly() {
         candidate(DAY1_10, 0).setFirstDishSampleAt(DAY1_10.plus(Duration.ofMinutes(1)));
 
         processor.processAt(DAY1_10.plus(Duration.ofHours(3)));
 
-        verify(bot).sendReturnedMessage(CHAT_ID, BotTextKeys.REMINDER_FIRST_DISH_FIRST, null, null);
+        verify(bot).sendReturnedMessage(eq(CHAT_ID), eq(BotTextKeys.REMINDER_FIRST_DISH_FIRST),
+                argThat((InlineKeyboardMarkup k) -> getButtonTexts(k).equals(List.of("mute"))), isNull());
+    }
+
+    private static List<String> getButtonTexts(InlineKeyboardMarkup keyboard) {
+        return keyboard.getKeyboard().stream().flatMap(List::stream).map(InlineKeyboardButton::getText).toList();
     }
 
     @Test

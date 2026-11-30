@@ -94,6 +94,7 @@ public interface UserSettingsRepository extends JpaRepository<UserSettings, Long
     @Query(value = """
             SELECT u.* FROM user_settings u
             WHERE u.reminders_enabled = true
+              AND u.retention_reminders_enabled = true
               AND u.first_dish_nudge_count < :maxCount
               AND u.created_at > :joinedAfter
               AND NOT EXISTS (SELECT 1 FROM dishes d WHERE d.user_id = u.user_id)
@@ -115,6 +116,7 @@ public interface UserSettingsRepository extends JpaRepository<UserSettings, Long
     @Query(value = """
             SELECT u.* FROM user_settings u
             WHERE u.reminders_enabled = true
+              AND u.retention_reminders_enabled = true
               AND EXISTS (SELECT 1 FROM dishes d WHERE d.user_id = u.user_id AND d.created > :dishAfter)
               AND u.user_id IN (
                   SELECT tu.app_user_id
@@ -151,6 +153,17 @@ public interface UserSettingsRepository extends JpaRepository<UserSettings, Long
     @Modifying
     @Query("update UserSettings s set s.firstDishFollowUpAt = :now where s.userId = :userId and s.firstDishFollowUpAt is null")
     int claimFirstDishFollowUp(@Param("userId") Long userId, @Param("now") Instant now);
+
+    /**
+     * Вкл/выкл мотивирующие напоминания одним UPDATE одной колонки — не затирает остальные настройки.
+     *
+     * @return 1 — изменено, 0 — настроек нет
+     */
+    @Transactional
+    @Modifying
+    @Query("update UserSettings s set s.retentionRemindersEnabled = :enabled, s.updatedAt = :now where s.userId = :userId")
+    int updateRetentionRemindersEnabled(@Param("userId") Long userId, @Param("enabled") boolean enabled,
+                                        @Param("now") Instant now);
 
     /**
      * Отметить, что новичок посмотрел пример записи (SampleDishCalorieUpdateHandler): только первый раз.

@@ -7,6 +7,7 @@ import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
+import com.kuklin.manageapp.bots.caloriebot.settings.telegram.CalorieRemindersSettingsHandler;
 import com.kuklin.manageapp.common.telegram.keyboard.TelegramKeyboard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
@@ -35,6 +36,7 @@ public class SecondDayReminder implements RetentionReminder {
     private final CalorieTexts texts;
     private final RepeatDishCalorieUpdateHandler repeatDishHandler;
     private final ReminderService reminderService;
+    private final CalorieRemindersSettingsHandler remindersSettings;
 
     @Override
     public ReminderType getType() {
@@ -67,7 +69,7 @@ public class SecondDayReminder implements RetentionReminder {
         yesterday.stream().limit(MAX_BUTTONS).forEach(dish -> builder.row(TelegramKeyboard.button(
                 texts.get(userId, BotTextKeys.REMINDER_SECOND_DAY_BUTTON, getShortName(dish.getName())),
                 repeatDishHandler.buildRepeatCallback(dish.getId()))));
-        return builder.build();
+        return builder.row(remindersSettings.buildMuteButton(userId)).build();
     }
 
     static String getShortName(String name) {

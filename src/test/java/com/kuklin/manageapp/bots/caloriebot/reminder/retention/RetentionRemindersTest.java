@@ -16,6 +16,7 @@ import com.kuklin.manageapp.bots.caloriebot.subscription.telegram.PremiumOfferBu
 import com.kuklin.manageapp.payment.services.UserSubscriptionService;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettings;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService;
+import com.kuklin.manageapp.bots.caloriebot.settings.telegram.CalorieRemindersSettingsHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,7 @@ class RetentionRemindersTest {
     private final CalorieTexts texts = new CalorieTexts(new I18nProperties(), settingsService);
     private final CalorieTelegramBot bot = mock(CalorieTelegramBot.class);
     private final ReminderService reminderService = mock(ReminderService.class);
+    private final CalorieRemindersSettingsHandler remindersSettings = mock(CalorieRemindersSettingsHandler.class);
 
     private UserSettings settings;
     private List<Dish> today = List.of();
@@ -53,11 +55,18 @@ class RetentionRemindersTest {
     void setUp() {
         when(settingsService.findLanguageCode(USER_ID)).thenReturn("ru");
         settings = new UserSettings().setUserId(USER_ID).setTimezoneId("UTC");
+        when(remindersSettings.buildMuteButton(USER_ID)).thenReturn(new InlineKeyboardButton("mute"));
     }
 
     private RetentionContext at(int hour) {
         Instant now = TODAY.atTime(hour, 10).toInstant(ZoneOffset.UTC);
         return new RetentionContext(settings, CHAT_ID, now, today, lastDish, () -> yesterday, () -> streak);
+    }
+
+    /** Под напоминанием — последней строкой «🔕 Не напоминать». */
+    static boolean hasMuteButton(InlineKeyboardMarkup keyboard) {
+        List<List<InlineKeyboardButton>> rows = keyboard.getKeyboard();
+        return rows.get(rows.size() - 1).get(0).getText().equals("mute");
     }
 
     private static Instant dayAt(LocalDate day, int hour) {
@@ -71,7 +80,7 @@ class RetentionRemindersTest {
     @Nested
     class SecondDay {
         private final RepeatDishCalorieUpdateHandler repeatHandler = mock(RepeatDishCalorieUpdateHandler.class);
-        private final SecondDayReminder reminder = new SecondDayReminder(bot, texts, repeatHandler, reminderService);
+        private final SecondDayReminder reminder = new SecondDayReminder(bot, texts, repeatHandler, reminderService, remindersSettings);
 
         @BeforeEach
         void firstDishYesterday() {
@@ -116,10 +125,11 @@ class RetentionRemindersTest {
                             && text.contains("запишу в одно касание")),
                     argThat((InlineKeyboardMarkup keyboard) -> {
                         List<InlineKeyboardButton> buttons = keyboard.getKeyboard().stream().flatMap(List::stream).toList();
-                        return buttons.size() == 2
+                        return buttons.size() == 3
                                 && buttons.get(0).getText().equals("🔁 Как вчера: Овсянка с бананом")
                                 && buttons.get(0).getCallbackData().equals("/repeatdish 1")
-                                && buttons.get(1).getCallbackData().equals("/repeatdish 2");
+                                && buttons.get(1).getCallbackData().equals("/repeatdish 2")
+                                && buttons.get(2).getText().equals("mute");
                     }),
                     isNull());
         }
@@ -134,7 +144,7 @@ class RetentionRemindersTest {
     @Nested
     class FirstDayEvening {
         private final UserNutritionProfileService profileService = mock(UserNutritionProfileService.class);
-        private final FirstDayEveningReminder reminder = new FirstDayEveningReminder(bot, texts, profileService, reminderService);
+        private final FirstDayEveningReminder reminder = new FirstDayEveningReminder(bot, texts, profileService, reminderService, remindersSettings);
 
         @BeforeEach
         void firstDishToday() {
@@ -166,14 +176,14 @@ class RetentionRemindersTest {
 
             reminder.send(at(19));
 
-            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🌙 Первый день в дневнике: 1 приём пищи, 450 из 2000 ккал"));
+            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🌙 Первый день в дневнике: 1 приём пищи, 450 из 2000 ккал"), argThat(RetentionRemindersTest::hasMuteButton), isNull());
         }
 
         @Test
         void textWithoutNorm() {
             reminder.send(at(19));
 
-            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🌙 Первый день в дневнике: 1 приём пищи, 450 ккал"));
+            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🌙 Первый день в дневнике: 1 приём пищи, 450 ккал"), argThat(RetentionRemindersTest::hasMuteButton), isNull());
         }
     }
 
@@ -249,7 +259,7 @@ class RetentionRemindersTest {
 
     @Nested
     class StreakAtRisk {
-        private final StreakAtRiskReminder reminder = new StreakAtRiskReminder(bot, texts, reminderService);
+        private final StreakAtRiskReminder reminder = new StreakAtRiskReminder(bot, texts, reminderService, remindersSettings);
 
         @Test
         void eveningWithStreakAndEmptyDayIsDue() {
@@ -283,15 +293,15 @@ class RetentionRemindersTest {
 
             reminder.send(at(20));
 
-            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🔥 Серия <b>5 дней</b> под угрозой"));
+            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🔥 Серия <b>5 дней</b> под угрозой"), argThat(RetentionRemindersTest::hasMuteButton), isNull());
         }
     }
 
     @Nested
     class Comeback {
         private final DishService dishService = mock(DishService.class);
-        private final ComebackDayReminder dayReminder = new ComebackDayReminder(bot, texts, reminderService);
-        private final ComebackLongReminder longReminder = new ComebackLongReminder(bot, texts, dishService, reminderService);
+        private final ComebackDayReminder dayReminder = new ComebackDayReminder(bot, texts, reminderService, remindersSettings);
+        private final ComebackLongReminder longReminder = new ComebackLongReminder(bot, texts, dishService, reminderService, remindersSettings);
 
         @Test
         void missedYesterdayIsDueAtLunch() {
@@ -342,7 +352,8 @@ class RetentionRemindersTest {
             longReminder.send(at(13));
 
             verify(bot).sendReturnedMessage(eq(CHAT_ID),
-                    startsWith("📒 Твой дневник на месте — 3 дня с записями, рекорд — 3 дня подряд."));
+                    startsWith("📒 Твой дневник на месте — 3 дня с записями, рекорд — 3 дня подряд."),
+                    argThat(RetentionRemindersTest::hasMuteButton), isNull());
         }
 
         @Test
@@ -353,7 +364,7 @@ class RetentionRemindersTest {
 
             longReminder.send(at(13));
 
-            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("📒 Твой дневник на месте — 1 день с записями.\n"));
+            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("📒 Твой дневник на месте — 1 день с записями.\n"), argThat(RetentionRemindersTest::hasMuteButton), isNull());
         }
     }
 }

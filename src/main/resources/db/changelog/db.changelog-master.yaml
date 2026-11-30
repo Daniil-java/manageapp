@@ -239,3 +239,6 @@ databaseChangeLog:
   - include:
       file: scripts/0.0.80.sql
       relativeToChangelogFile: true
+  - include:
+      file: scripts/0.0.81.sql
+      relativeToChangelogFile: true

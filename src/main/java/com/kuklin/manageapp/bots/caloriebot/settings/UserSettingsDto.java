@@ -15,6 +15,8 @@ public class UserSettingsDto {
 
     private Boolean mealReminderEnabled;
     private Integer mealReminderIntervalMinutes;
+    /** Мотивирующие напоминания: первые дни, серия, возврат, пинки новичку. */
+    private Boolean retentionRemindersEnabled;
     private UserSettings.UserTheme userTheme;
     /** Выбранный язык (ru, en…); null — не выбирал. Только для чтения: меняется через PUT /calorie/settings/language. */
     private String language;
@@ -27,6 +29,7 @@ public class UserSettingsDto {
         dto.setDailySummaryHour(entity.getDailySummaryHour());
         dto.setMealReminderEnabled(entity.isMealReminderEnabled());
         dto.setMealReminderIntervalMinutes(entity.getMealReminderIntervalMinutes());
+        dto.setRetentionRemindersEnabled(entity.isRetentionRemindersEnabled());
         dto.setUserTheme(entity.getUserTheme());
         dto.setLanguage(entity.getLanguage());
         return dto;
@@ -68,6 +71,10 @@ public class UserSettingsDto {
 
         if (mealReminderEnabled != null) {
             entity.setMealReminderEnabled(mealReminderEnabled);
+        }
+
+        if (retentionRemindersEnabled != null) {
+            entity.setRetentionRemindersEnabled(retentionRemindersEnabled);
         }
 
         if (mealReminderIntervalMinutes != null) {

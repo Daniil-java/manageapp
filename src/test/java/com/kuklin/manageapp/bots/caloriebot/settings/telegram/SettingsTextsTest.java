@@ -35,7 +35,17 @@ class SettingsTextsTest {
                 ⏰ Время: 21:00 (локальное)
 
                 🍽 Напоминания о еде: 🟢 включены
-                ⏳ Интервал без еды: 3 ч""");
+                ⏳ Интервал без еды: 3 ч
+
+                💪 Мотивирующие напоминания: 🟢 включены""");
+    }
+
+    @Test
+    void retentionRemindersOffAndHint() {
+        assertThat(settingsTexts.buildRetentionRemindersText(settings().setRetentionRemindersEnabled(false),
+                AppLanguage.RU, false)).isEqualTo("💪 Мотивирующие напоминания: 🔴 выключены");
+        assertThat(settingsTexts.buildRetentionRemindersText(settings(), AppLanguage.EN, true))
+                .startsWith("💪 Motivating reminders: 🟢 on\n\nShort messages that help you keep going");
     }
 
     @Test

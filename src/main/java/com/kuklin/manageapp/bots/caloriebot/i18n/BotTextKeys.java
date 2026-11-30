@@ -408,6 +408,12 @@ public final class BotTextKeys {
     public static final String SETTINGS_BUTTON_LANGUAGE = "settings.button.language";
     public static final String SETTINGS_BUTTON_DAILY = "settings.button.daily";
     public static final String SETTINGS_BUTTON_MEAL = "settings.button.meal";
+    public static final String SETTINGS_BUTTON_RETENTION = "settings.button.retention";
+    public static final String SETTINGS_RETENTION_ON = "settings.retention-on";
+    public static final String SETTINGS_RETENTION_OFF = "settings.retention-off";
+    public static final String SETTINGS_RETENTION_HINT = "settings.retention-hint";
+    public static final String REMINDER_MUTE_BUTTON = "reminder.mute-button";
+    public static final String REMINDER_MUTED = "reminder.muted";
     public static final String SETTINGS_BUTTON_BACK_TO_SETTINGS = "settings.button.back-to-settings";
     public static final String SETTINGS_TIMEZONE_SET = "settings.timezone-set";
 

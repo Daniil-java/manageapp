@@ -16,9 +16,12 @@ import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Message;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 
 /**
- * Обработчик настройки уведомлений/напоминаний
+ * Обработчик настройки уведомлений/напоминаний: итоги дня, «давно не ел», мотивирующие напоминания
+ * (первые дни, серия, возврат). Кнопка «🔕 Не напоминать» под самими мотивирующими напоминаниями
+ * ({@link #buildMuteButton}) приходит сюда же: выключает их и пишет, где включить обратно.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,6 +35,16 @@ public class CalorieRemindersSettingsHandler implements CalorieSettingsHandler{
     //Команды для идентификации уведомлений
     private static final String DAILY = "DAILY";
     private static final String MEAL = "MEAL";
+    static final String RETENTION = "RETENTION";
+    //Выключить мотивирующие напоминания кнопкой под самим напоминанием
+    static final String MUTE_CMD = "MUTE";
+
+    /** «🔕 Не напоминать» — под мотивирующими напоминаниями (RetentionReminder, пинки новичку). */
+    public InlineKeyboardButton buildMuteButton(Long appUserId) {
+        return TelegramKeyboard.button(texts.get(appUserId, BotTextKeys.REMINDER_MUTE_BUTTON),
+                getHandlerListName() + TelegramBot.DEFAULT_DELIMETER + RETENTION
+                        + TelegramBot.DEFAULT_DELIMETER + MUTE_CMD);
+    }
     @Override
     public String getLabelKey() {
         return BotTextKeys.SETTINGS_BUTTON_REMINDERS;
@@ -69,7 +82,13 @@ public class CalorieRemindersSettingsHandler implements CalorieSettingsHandler{
 
         //Обработка команд настройки напоминаний о приеме пищи
         if (MEAL.equals(cmd[1])) {
-            handleMeal(query, telegramUser, settings, language);
+            handleMeal(query, telegramUser, settings, cmd, language);
+            return;
+        }
+
+        //Мотивирующие напоминания: экран, переключение, «🔕 Не напоминать» под напоминанием
+        if (RETENTION.equals(cmd[1])) {
+            handleRetention(query, telegramUser, settings, cmd, language);
             return;
         }
 
@@ -128,16 +147,21 @@ public class CalorieRemindersSettingsHandler implements CalorieSettingsHandler{
         );
     }
 
+    /** «🍽 Напоминания о еде»: первое нажатие открывает экран, кнопка состояния — переключает. */
     private void handleMeal(
             CallbackQuery query,
             TelegramUser user,
             UserSettings userSettings,
+            String[] cmd,
             AppLanguage language
     ) {
-        if (userSettings.isMealReminderEnabled()) {
-            userSettingsService.disableMealReminder(user.getAppUserId());
-        } else {
-            userSettingsService.enableMealReminderOrNull(user.getAppUserId());
+        // Раньше переключало уже на открытии экрана — и показывало старое состояние в тексте
+        if (cmd.length >= 3 && TOGGLE_CMD.equals(cmd[2])) {
+            if (userSettings.isMealReminderEnabled()) {
+                userSettingsService.disableMealReminder(user.getAppUserId());
+            } else {
+                userSettingsService.enableMealReminderOrNull(user.getAppUserId());
+            }
         }
 
         UserSettings updated =
@@ -145,10 +169,58 @@ public class CalorieRemindersSettingsHandler implements CalorieSettingsHandler{
 
         calorieTelegramBot.sendEditMessage(
                 query.getMessage().getChatId(),
-                settingsTexts.buildMealReminderText(userSettings, language),
+                settingsTexts.buildMealReminderText(updated, language),
                 query.getMessage().getMessageId(),
                 buildMealKeyboard(updated, language)
         );
+    }
+
+    /**
+     * Мотивирующие напоминания. «MUTE» — нажали «🔕 Не напоминать» под самим напоминанием: выключаем, убираем
+     * кнопки под ним и отдельным сообщением говорим, где включить обратно. «TOGGLE» — кнопка на экране настроек.
+     * Без действия — открыть экран.
+     */
+    private void handleRetention(
+            CallbackQuery query,
+            TelegramUser user,
+            UserSettings userSettings,
+            String[] cmd,
+            AppLanguage language
+    ) {
+        Long appUserId = user.getAppUserId();
+        Long chatId = query.getMessage().getChatId();
+        Integer messageId = query.getMessage().getMessageId();
+        String action = cmd.length >= 3 ? cmd[2] : "";
+
+        if (MUTE_CMD.equals(action)) {
+            userSettingsService.setRetentionRemindersEnabled(appUserId, false);
+            calorieTelegramBot.sendEditMessageReplyMarkupNull(chatId, messageId);
+            calorieTelegramBot.sendReturnedMessage(chatId, texts.get(language, BotTextKeys.REMINDER_MUTED));
+            return;
+        }
+        if (TOGGLE_CMD.equals(action)) {
+            userSettingsService.setRetentionRemindersEnabled(appUserId, !userSettings.isRetentionRemindersEnabled());
+        }
+
+        UserSettings updated = userSettingsService.getOrCreate(appUserId);
+        calorieTelegramBot.sendEditMessage(
+                chatId,
+                settingsTexts.buildRetentionRemindersText(updated, language, true),
+                messageId,
+                buildRetentionKeyboard(updated, language)
+        );
+    }
+
+    private InlineKeyboardMarkup buildRetentionKeyboard(UserSettings s, AppLanguage language) {
+        String stateText = texts.get(language, s.isRetentionRemindersEnabled()
+                ? BotTextKeys.COMMON_BUTTON_ON
+                : BotTextKeys.COMMON_BUTTON_OFF);
+        return TelegramKeyboard.builder()
+                .row(TelegramKeyboard.button(stateText, getHandlerListName()
+                        + TelegramBot.DEFAULT_DELIMETER + RETENTION
+                        + TelegramBot.DEFAULT_DELIMETER + TOGGLE_CMD))
+                .row(TelegramKeyboard.button(getBackLabel(language), getHandlerListName()))
+                .build();
     }
 
     private InlineKeyboardMarkup buildMealKeyboard(UserSettings s, AppLanguage language) {
@@ -181,6 +253,7 @@ public class CalorieRemindersSettingsHandler implements CalorieSettingsHandler{
 
         b.row(TelegramKeyboard.button(texts.get(language, BotTextKeys.SETTINGS_BUTTON_DAILY), cb + DAILY));
         b.row(TelegramKeyboard.button(texts.get(language, BotTextKeys.SETTINGS_BUTTON_MEAL), cb + MEAL));
+        b.row(TelegramKeyboard.button(texts.get(language, BotTextKeys.SETTINGS_BUTTON_RETENTION), cb + RETENTION));
         b.row(TelegramKeyboard.button(texts.get(language, BotTextKeys.SETTINGS_BUTTON_BACK_TO_SETTINGS),
                 Command.CALORIE_SETTINGS.getCommandText()));
 

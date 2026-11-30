@@ -371,6 +371,12 @@ public class UserSettingsService {
         return userSettingsRepository.claimFirstDishNudge(userId, sentCount, newCount) > 0;
     }
 
+    /** Вкл/выкл мотивирующие напоминания (первые дни, серия, возврат, пинки новичку): экран настроек и кнопка 🔕. */
+    public void setRetentionRemindersEnabled(Long userId, boolean enabled) {
+        getOrCreate(userId);
+        userSettingsRepository.updateRetentionRemindersEnabled(userId, enabled, Instant.now());
+    }
+
     /** @see UserSettingsRepository#claimFirstDishFollowUp */
     public boolean claimFirstDishFollowUp(Long userId, Instant now) {
         return userSettingsRepository.claimFirstDishFollowUp(userId, now) > 0;
