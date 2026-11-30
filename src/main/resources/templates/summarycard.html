@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!--
+  Картинка-итог (SummaryCardService → HtmlPdfRenderer.renderPngOrNull): 1080×1350 px, 4:5.
+  Итог дня для Premium (вечерние итоги) и итоги первой недели — один шаблон, разные данные.
+  Стиль — как у карточки «Поделиться днём» (daycard.html), но без реферальной ссылки: картинка — личная.
+  XHTML для openhtmltopdf: только закрытые теги, без flex/grid/calc(), вёрстка таблицами, эмодзи монохромные.
+  Плейсхолдеры в двойных фигурных скобках — данные, уже экранированные (SummaryCardService.fillTemplateOrNull).
+-->
+<html lang="{{LANG}}" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta charset="UTF-8"/>
+    <style>
+        @page { size: 1080px 1350px; margin: 0; }
+        body {
+            margin: 0;
+            font-family: "Nunito", "Noto Emoji", "DejaVu Sans";
+            color: #3E2723;
+            background: #FBF6EE;
+        }
+        table { border-collapse: collapse; width: 100%; }
+        td { padding: 0; vertical-align: middle; }
+        .page { padding: 48px 80px 0 80px; }
+
+        .title { font-size: 46px; font-weight: 900; }
+        .date { font-size: 32px; font-weight: 700; color: #8A7A70; padding-top: 4px; }
+        .mascot { width: 120px; text-align: right; }
+
+        .main {
+            margin-top: 28px;
+            padding: 16px 56px 32px 56px;
+            background: #FFFFFF;
+            border-radius: 40px;
+            border-right: 6px solid #EFE6D9;
+            border-bottom: 6px solid #EFE6D9;
+        }
+        .kcal-line { line-height: 1; }
+        .kcal { font-size: 110px; font-weight: 900; }
+        .kcal-unit { font-size: 44px; font-weight: 800; color: #8A7A70; }
+        .norm { font-size: 32px; font-weight: 700; color: #8A7A70; padding-top: 10px; }
+        .track { height: 30px; background: #EFE6D9; border-radius: 15px; margin-top: 22px; }
+        .fill { height: 30px; background: #D97A4A; border-radius: 15px; }
+
+        .macros { margin-top: 30px; }
+        .macro-label { font-size: 30px; font-weight: 800; padding-bottom: 8px; }
+        .macro-value { font-size: 30px; font-weight: 700; color: #8A7A70; text-align: right; padding-bottom: 8px; }
+        .macro-track { height: 18px; background: #EFE6D9; border-radius: 9px; }
+        .macro-fill { height: 18px; border-radius: 9px; }
+        .macro-gap { height: 14px; }
+        .p { background: #4F7F4E; }
+        .f { background: #C96A3A; }
+        .c { background: #D9A441; }
+
+        .praises {
+            margin-top: 24px;
+            padding: 28px 48px 16px 48px;
+            background: #3E2723;
+            border-radius: 36px;
+            color: #FDFBF7;
+        }
+        .praises-title { font-size: 30px; font-weight: 800; color: #F6D9C2; padding-bottom: 14px; }
+        .praise { font-size: 36px; font-weight: 800; padding-bottom: 14px; }
+
+        .chips { margin-top: 24px; }
+        .chip-gap { width: 24px; }
+        .chip-cell { width: 448px; padding: 0; }
+        .chip {
+            padding: 26px 32px;
+            background: #FBE7D9;
+            border-radius: 32px;
+            font-size: 34px;
+            font-weight: 800;
+        }
+    </style>
+</head>
+<body>
+<div class="page">
+    <table>
+        <tr>
+            <td>
+                <div class="title">{{TITLE}}</div>
+                <div class="date">{{DATE}}</div>
+            </td>
+            <td class="mascot">{{MASCOT}}</td>
+        </tr>
+    </table>
+
+    <div class="main">
+        <div class="kcal-line"><span class="kcal">{{KCAL}}</span> <span class="kcal-unit">{{KCAL_UNIT}}</span></div>
+        <div class="norm">{{NORM}}</div>
+        {{KCAL_BAR}}
+
+        <table class="macros">
+            {{MACROS}}
+        </table>
+    </div>
+
+    <div class="praises">
+        <div class="praises-title">{{PRAISES_TITLE}}</div>
+        {{PRAISES}}
+    </div>
+
+    <table class="chips">
+        <tr>
+            <td class="chip-cell"><div class="chip">{{CHIP_LEFT}}</div></td>
+            <td class="chip-gap"></td>
+            <td class="chip-cell"><div class="chip">{{CHIP_RIGHT}}</div></td>
+        </tr>
+    </table>
+</div>
+</body>
+</html>
