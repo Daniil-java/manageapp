@@ -91,7 +91,8 @@ public class ReviewPosterUpdateHandler implements ChannelPosterUpdateHandler {
                 }
                 case SHORT_CMD -> {
                     bot.sendReturnedMessage(chatId, "✂️ Сокращаю…");
-                    PostQueue shorter = postQueueService.makePostQueueContentShorter(post.getId());
+                    PostQueue shorter = reviewService.makeFitCaption(
+                            postQueueService.makePostQueueContentShorter(post.getId()));
                     bot.sendEditMessageReplyMarkupNull(chatId, messageId);
                     reviewService.sendPreview(chatId, shorter, true);
                 }
@@ -101,6 +102,8 @@ public class ReviewPosterUpdateHandler implements ChannelPosterUpdateHandler {
                         bot.sendReturnedMessage(chatId, "❌ Другого фото не нашлось — попробуй «🎨 Сгенерировать».");
                         return;
                     }
+                    // у нового фото другой автор в подписи — пост мог перестать влезать
+                    post = reviewService.makeFitCaption(post);
                     bot.sendEditMessageReplyMarkupNull(chatId, messageId);
                     reviewService.sendPreview(chatId, post, true);
                 }
@@ -111,6 +114,8 @@ public class ReviewPosterUpdateHandler implements ChannelPosterUpdateHandler {
                         bot.sendReturnedMessage(chatId, "❌ Картинка не получилась, попробуй ещё раз.");
                         return;
                     }
+                    // после «Без картинки» пост мог быть длиннее подписи — теперь он снова с фото
+                    post = reviewService.makeFitCaption(post);
                     bot.sendEditMessageReplyMarkupNull(chatId, messageId);
                     reviewService.sendPreview(chatId, post, true);
                 }

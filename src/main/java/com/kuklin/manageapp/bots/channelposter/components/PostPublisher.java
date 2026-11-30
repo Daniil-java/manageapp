@@ -90,11 +90,11 @@ public class PostPublisher {
         String text = render(post, credit) + (footer == null ? "" : footer);
 
         if (photo != null && getVisibleLength(text) <= CAPTION_LIMIT) {
-            Message message = bot.sendHtmlPhoto(chatId, photo, text, keyboard);
+            Message message = sendPhotoWithCaption(chatId, post, photo, text, keyboard);
             if (message != null) {
                 return message.getMessageId();
             }
-            // подпись не приняли (например, HTML) — шлём двумя сообщениями, текст уйдёт хотя бы простым
+            // не приняли и простую подпись — шлём двумя сообщениями, текст уйдёт хотя бы простым
             log.warn("Post #{}: photo with caption rejected, sending photo and text separately", post.getId());
         }
         if (photo != null) {
@@ -109,8 +109,82 @@ public class PostPublisher {
      * хэштег) и подписью автора фото, как пост выйдет в канале. 0 — выйдет одним сообщением.
      */
     public int getCaptionOverflow(PostQueue post) {
-        String credit = buildPhotoCreditOrNull(postImageService.getByPostQueueIdOrNull(post.getId()));
-        return Math.max(0, getVisibleLength(render(post, credit)) - CAPTION_LIMIT);
+        PostImage image = postImageService.getByPostQueueIdOrNull(post.getId());
+        // без картинки пост — обычный текст до 4096 символов, подпись ни при чём
+        if (image == null || image.getTgFileId() == null) return 0;
+        return Math.max(0, getVisibleLength(render(post, buildPhotoCreditOrNull(image))) - CAPTION_LIMIT);
+    }
+
+    /**
+     * Фото с HTML-подписью. Разметку не приняли (в тексте «p < 0.05», незакрытый тег, &lt;br&gt; от AI) —
+     * та же подпись без разметки: пост остаётся одним сообщением, теряются только жирный и ссылки.
+     *
+     * @return отправленное сообщение или null, если Telegram не принял и простую подпись
+     */
+    private Message sendPhotoWithCaption(Long chatId, PostQueue post, byte[] photo, String html,
+                                         InlineKeyboardMarkup keyboard) {
+        Message message = bot.sendHtmlPhoto(chatId, photo, html, keyboard);
+        if (message != null) return message;
+        log.warn("Post #{}: HTML caption rejected, sending it as plain text", post.getId());
+        return bot.sendPhotoMessage(chatId, photo, UUID.randomUUID().toString(), makePlainText(html), keyboard);
+    }
+
+    /**
+     * HTML → простой текст: теги убираются, сущности (&amp;amp; &amp;lt; &amp;#39; …) раскрываются.
+     * Тег — только «<» с буквой или «/» и «>» до конца строки: одиночное «<» из «p < 0.05» остаётся текстом.
+     */
+    static String makePlainText(String html) {
+        StringBuilder sb = new StringBuilder(html.length());
+        int i = 0;
+        while (i < html.length()) {
+            char c = html.charAt(i);
+            if (c == '<' && isTagStart(html, i)) {
+                int end = html.indexOf('>', i);
+                int lineEnd = html.indexOf('\n', i);
+                if (end > i && (lineEnd < 0 || end < lineEnd)) {
+                    i = end + 1;
+                    continue;
+                }
+            }
+            if (c == '&') {
+                int semicolon = html.indexOf(';', i);
+                if (semicolon > i && semicolon - i <= 8) {
+                    String decoded = makeDecodedEntityOrNull(html.substring(i + 1, semicolon));
+                    if (decoded != null) {
+                        sb.append(decoded);
+                        i = semicolon + 1;
+                        continue;
+                    }
+                }
+            }
+            sb.append(c);
+            i++;
+        }
+        return sb.toString();
+    }
+
+    private static boolean isTagStart(String html, int i) {
+        if (i + 1 >= html.length()) return false;
+        char next = html.charAt(i + 1);
+        return next == '/' || Character.isLetter(next);
+    }
+
+    private static String makeDecodedEntityOrNull(String name) {
+        switch (name) {
+            case "amp": return "&";
+            case "lt": return "<";
+            case "gt": return ">";
+            case "quot": return "\"";
+            case "apos": return "'";
+            case "nbsp": return " ";
+            default:
+                if (name.length() < 2 || name.charAt(0) != '#') return null;
+                try {
+                    return new String(Character.toChars(Integer.parseInt(name.substring(1))));
+                } catch (IllegalArgumentException e) {
+                    return null;
+                }
+        }
     }
 
     // у угадайки перед квизом — фото блюда с подписью; у обычных квизов и опросов картинки нет
@@ -120,7 +194,7 @@ public class PostPublisher {
     private Message sendLeadPhoto(Long chatId, PostQueue post) {
         byte[] photo = getPhotoOrNull(post, postImageService.getByPostQueueIdOrNull(post.getId()));
         if (photo == null) return null;
-        Message message = bot.sendHtmlPhoto(chatId, photo, render(post), null);
+        Message message = sendPhotoWithCaption(chatId, post, photo, render(post), null);
         if (message == null) {
             log.warn("Post #{}: lead photo of the poll rejected", post.getId());
         }

@@ -47,6 +47,7 @@ class PostPublisherTest {
     @Test
     void captionOverflowCountsTailAndPhotoCredit() {
         // «\n\n#миф» — 6 видимых символов: 1018 + 6 = 1024 влезает, 1020 + 6 — на 2 больше
+        when(postImageService.getByPostQueueIdOrNull(2L)).thenReturn(new PostImage().setTgFileId("f"));
         assertThat(publisher.getCaptionOverflow(longPost(2L, 1018))).isZero();
         assertThat(publisher.getCaptionOverflow(longPost(2L, 1020))).isEqualTo(2);
 
@@ -54,6 +55,33 @@ class PostPublisherTest {
         when(postImageService.getByPostQueueIdOrNull(3L)).thenReturn(new PostImage().setTgFileId("f")
                 .setStockAuthor("Anna").setStockPageUrl("https://pixabay.com/photos/x-1/"));
         assertThat(publisher.getCaptionOverflow(longPost(3L, 1018))).isEqualTo(21);
+    }
+
+    /** Без картинки пост — обычный текст: подпись к фото не ограничивает. */
+    @Test
+    void postWithoutImageHasNoCaptionOverflow() {
+        assertThat(publisher.getCaptionOverflow(longPost(4L, 2000))).isZero();
+    }
+
+    /** HTML-подпись не приняли — то же фото с подписью без разметки, одним сообщением. */
+    @Test
+    void rejectedHtmlCaptionIsResentAsPlainCaption() {
+        Message sent = mock(Message.class);
+        when(sent.getMessageId()).thenReturn(45);
+        when(bot.sendHtmlPhoto(anyLong(), any(), anyString(), any())).thenReturn(null);
+        when(bot.sendPhotoMessage(eq(100L), eq(PHOTO), anyString(), eq("Миф: p < 0.05 & жир\n\n#миф"), isNull()))
+                .thenReturn(sent);
+
+        assertThat(publisher.publish(100L, post("<b>Миф</b>: p < 0.05 &amp; жир"))).isEqualTo(45);
+
+        verify(bot, never()).sendReturnedMessage(anyLong(), anyString(), any(), any());
+    }
+
+    @Test
+    void plainTextKeepsLoneLessThanAndDecodesEntities() {
+        assertThat(PostPublisher.makePlainText("<b>Белок</b> &lt;30 г, p < 0.05, <a href=\"x\">ссылка</a> &#39;ок&#39;"))
+                .isEqualTo("Белок <30 г, p < 0.05, ссылка 'ок'");
+        assertThat(PostPublisher.makePlainText("a <b\nc")).isEqualTo("a <b\nc");
     }
 
     private static PostQueue longPost(Long id, int chars) {

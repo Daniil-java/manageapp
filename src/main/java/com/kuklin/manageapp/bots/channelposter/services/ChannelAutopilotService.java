@@ -50,7 +50,8 @@ public class ChannelAutopilotService {
         int queued = 0;
         for (PostQueue post : postQueueService.getReviewSentBefore(Instant.now().minus(properties.getAutopilotAfter()))) {
             if (!reviewService.isAutopilotCandidate(post)) continue;
-            PostQueue result = postQueueService.assignNextAvailableSlot(post, CHANNEL_ZONE);
+            // админ не смотрел превью — последний шанс выйти одним сообщением, а не фото отдельно от текста
+            PostQueue result = postQueueService.assignNextAvailableSlot(reviewService.makeFitCaption(post), CHANNEL_ZONE);
             if (result == null) {
                 log.info("Autopilot: no free slot for post #{}", post.getId());
                 break;

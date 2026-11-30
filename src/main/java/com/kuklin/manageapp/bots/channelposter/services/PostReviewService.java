@@ -49,6 +49,8 @@ public class PostReviewService {
     // сокращая пост под подпись к фото, просим на столько символов меньше нужного — модель обычно перебирает
     static final int FIT_MARGIN = 100;
     static final int MIN_FIT_CHARS = 400;
+    // сколько раз подряд просим AI сократить пост под подпись
+    static final int FIT_ATTEMPTS = 3;
     public static final String NO_IMAGE_CMD = "NOIMG";
     public static final String DELETE_CMD = "DEL";
 
@@ -88,22 +90,35 @@ public class PostReviewService {
 
     /**
      * Пост не влезает в подпись к фото (вышел бы двумя сообщениями: фото отдельно, текст отдельно) —
-     * один раз просим AI сократить текст на лишнее с запасом. Модели плохо считают символы, поэтому меряем код.
-     * Не вышло — пост остаётся как есть, у админа есть «✂️ Короче».
+     * просим AI сократить текст на лишнее с запасом, до FIT_ATTEMPTS раз. Модели плохо считают символы,
+     * поэтому после каждой попытки меряет код. Текст программно не обрезается: лучше фото отдельно,
+     * чем пост без важного абзаца. Не вышло — пост как есть, в превью предупреждение и «✂️ Короче».
+     * Вызывается при подготовке превью, после смены картинки и «✂️ Короче», перед автопилотом.
      */
-    private PostQueue makeFitCaption(PostQueue post) {
+    public PostQueue makeFitCaption(PostQueue post) {
         int overflow = publisher.getCaptionOverflow(post);
-        if (overflow == 0) return post;
-        int target = Math.max(MIN_FIT_CHARS, getLength(post.getTextContent()) - overflow - FIT_MARGIN);
-        try {
-            PostQueue shorter = postQueueService.makePostQueueContentFitCaption(post.getId(), target);
-            log.info("Post #{}: {} chars over the caption, shortened to ~{}, now over by {}",
-                    post.getId(), overflow, target, publisher.getCaptionOverflow(shorter));
-            return shorter;
-        } catch (Exception e) {
-            log.warn("Post #{}: can't shorten to fit the caption: {}", post.getId(), e.getMessage());
-            return post;
+        for (int attempt = 1; overflow > 0 && attempt <= FIT_ATTEMPTS; attempt++) {
+            int target = Math.max(MIN_FIT_CHARS, getLength(post.getTextContent()) - overflow - FIT_MARGIN);
+            String before = post.getTextContent();
+            try {
+                post = postQueueService.makePostQueueContentFitCaption(post.getId(), target);
+            } catch (Exception e) {
+                log.warn("Post #{}: can't shorten to fit the caption: {}", post.getId(), e.getMessage());
+                return post;
+            }
+            if (Objects.equals(before, post.getTextContent())) {
+                // AI не ответил — следующая попытка дала бы то же
+                break;
+            }
+            int was = overflow;
+            overflow = publisher.getCaptionOverflow(post);
+            log.info("Post #{}: attempt {}: {} chars over the caption, shortened to ~{}, now over by {}",
+                    post.getId(), attempt, was, target, overflow);
         }
+        if (overflow > 0) {
+            log.warn("Post #{}: still {} chars over the caption — photo and text go separately", post.getId(), overflow);
+        }
+        return post;
     }
 
     private static int getLength(String text) {
@@ -278,6 +293,11 @@ public class PostReviewService {
             if (post.getImageQueryBroad() != null) {
                 sb.append(" / «").append(PostPublisher.escapeHtml(post.getImageQueryBroad())).append("»");
             }
+        }
+        int overflow = isPoll(post) ? 0 : publisher.getCaptionOverflow(post);
+        if (overflow > 0) {
+            sb.append("\n⚠️ Не влезает в подпись к фото на ").append(overflow)
+                    .append(" симв. — в канале фото и текст выйдут отдельно. Нажми «✂️ Короче»");
         }
         if (isAutopilotCandidate(post)) {
             sb.append("\n🤖 Если не ответишь за ").append(humanize(properties.getAutopilotAfter()))

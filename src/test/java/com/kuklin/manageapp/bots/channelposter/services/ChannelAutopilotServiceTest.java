@@ -1,5 +1,6 @@
 package com.kuklin.manageapp.bots.channelposter.services;
 
+import com.kuklin.manageapp.bots.channelposter.components.PostPublisher;
 import com.kuklin.manageapp.bots.channelposter.configurations.ChannelPosterProperties;
 import com.kuklin.manageapp.bots.channelposter.entities.PostQueue;
 import com.kuklin.manageapp.bots.channelposter.entities.TopicCategory;
@@ -29,7 +30,7 @@ class ChannelAutopilotServiceTest {
     private final TopicCategoryService topicCategoryService = mock(TopicCategoryService.class);
     private final ChannelFeedbackService feedbackService = mock(ChannelFeedbackService.class);
     private final PostReviewService reviewService = new PostReviewService(
-            bot, keys, null, null, postQueueService, null, properties, topicCategoryService,
+            bot, keys, null, null, postQueueService, mock(PostPublisher.class), properties, topicCategoryService,
             mock(ChannelPollService.class), null);
     private final ChannelAutopilotService service = new ChannelAutopilotService(
             keys, bot, postQueueService, mock(SourceItemService.class), mock(ContentSourceService.class),

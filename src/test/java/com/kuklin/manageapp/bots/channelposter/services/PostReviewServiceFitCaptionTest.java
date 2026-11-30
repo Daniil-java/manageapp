@@ -72,6 +72,37 @@ class PostReviewServiceFitCaptionTest {
         verify(postQueueService).makePostQueueContentFitCaption(POST_ID, PostReviewService.MIN_FIT_CHARS);
     }
 
+    /** AI раз за разом перебирает — три попытки, дальше пост как есть (без программной обрезки). */
+    @Test
+    void stubbornPostIsShortenedAtMostThreeTimes() throws Exception {
+        PostQueue post = post(1100);
+        when(publisher.getCaptionOverflow(any())).thenReturn(50);
+        int[] length = {1100};
+        when(postQueueService.makePostQueueContentFitCaption(anyLong(), anyInt()))
+                .thenAnswer(inv -> post(length[0] -= 20));
+
+        service.prepareAndSend(post, List.of(ADMIN));
+
+        verify(postQueueService, times(PostReviewService.FIT_ATTEMPTS)).makePostQueueContentFitCaption(anyLong(), anyInt());
+        // 1100 − 50 − 100, затем от 1080 и 1060
+        verify(postQueueService).makePostQueueContentFitCaption(POST_ID, 950);
+        verify(postQueueService).makePostQueueContentFitCaption(POST_ID, 930);
+        verify(postQueueService).makePostQueueContentFitCaption(POST_ID, 910);
+        verify(postQueueService).markReview(argThat(p -> p.getTextContent().length() == 1040));
+    }
+
+    /** AI не ответил (текст тот же) — повторять бессмысленно. */
+    @Test
+    void unchangedTextStopsAttempts() throws Exception {
+        PostQueue post = post(1100);
+        when(publisher.getCaptionOverflow(any())).thenReturn(50);
+        when(postQueueService.makePostQueueContentFitCaption(anyLong(), anyInt())).thenReturn(post);
+
+        service.prepareAndSend(post, List.of(ADMIN));
+
+        verify(postQueueService, times(1)).makePostQueueContentFitCaption(anyLong(), anyInt());
+    }
+
     private static PostQueue post(int chars) {
         PostQueue post = new PostQueue().setTextContent("а".repeat(chars));
         post.setId(POST_ID);
