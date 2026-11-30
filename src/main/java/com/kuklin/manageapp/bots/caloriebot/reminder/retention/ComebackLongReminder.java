@@ -18,7 +18,7 @@ import java.time.LocalDate;
  * тишина: кандидаты шедулера — только записывавшие за последние 6 дней.
  */
 @Component
-@Order(4)
+@Order(5)
 @RequiredArgsConstructor
 public class ComebackLongReminder implements RetentionReminder {
     static final int FROM_HOUR = 12;

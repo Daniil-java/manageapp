@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  * кажется, что «всё равно уже сбился». Одно за пропуск (с последнего блюда).
  */
 @Component
-@Order(5)
+@Order(6)
 @RequiredArgsConstructor
 public class ComebackDayReminder implements RetentionReminder {
     static final int FROM_HOUR = 12;

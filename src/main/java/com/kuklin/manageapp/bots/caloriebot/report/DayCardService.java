@@ -36,16 +36,16 @@ public class DayCardService {
 
     static final String TEMPLATE_PATH = "templates/daycard.html";
     static final String MASCOT_PATH = "static/calorie/landing/zefirka.svg";
-    private static final String IMAGES_BASE_URL = "/static/images";
+    static final String IMAGES_BASE_URL = "/static/images";
     // Вариант эмодзи после символа — у монохромного шрифта его нет, остался бы пустой квадрат
-    private static final String EMOJI_VARIATION = "️";
+    static final String EMOJI_VARIATION = "️";
 
     private final DishService dishService;
     private final UserNutritionProfileService userNutritionProfileService;
     private final StreakService streakService;
     private final CalorieTexts texts;
     // Шаблон и маскот не меняются, пока приложение работает
-    private final Map<String, String> resources = new ConcurrentHashMap<>();
+    private static final Map<String, String> RESOURCES = new ConcurrentHashMap<>();
 
     public enum Status {
         /** Карточка готова. */
@@ -137,7 +137,7 @@ public class DayCardService {
     }
 
     /** Строка БЖУ: подпись, «45 / 90 г» (без нормы — «45 г»), полоска. */
-    private static String buildMacroRow(String label, int value, Integer norm, String unit, String cssClass) {
+    static String buildMacroRow(String label, int value, Integer norm, String unit, String cssClass) {
         boolean hasNorm = norm != null && norm > 0;
         String valueText = hasNorm ? value + " / " + norm + " " + unit : value + " " + unit;
         String bar = hasNorm
@@ -157,22 +157,23 @@ public class DayCardService {
         return (int) Math.max(2, Math.min(100, Math.round(value * 100.0 / norm)));
     }
 
-    private static String esc(String text) {
+    static String esc(String text) {
         return ReportHtml.escapeHtml(text);
     }
 
-    private String getCachedResourceOrNull(String path) {
-        String cached = resources.get(path);
+    /** Шаблон или маскот из classpath; не меняются, пока приложение работает, — читаются один раз. */
+    static String getCachedResourceOrNull(String path) {
+        String cached = RESOURCES.get(path);
         if (cached != null) {
             return cached;
         }
-        try (InputStream is = getClass().getClassLoader().getResourceAsStream(path)) {
+        try (InputStream is = DayCardService.class.getClassLoader().getResourceAsStream(path)) {
             if (is == null) {
                 log.error("Day card resource not found: {}", path);
                 return null;
             }
             String content = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-            resources.put(path, content);
+            RESOURCES.put(path, content);
             return content;
         } catch (IOException e) {
             log.error("Day card resource read failed: {}", path, e);

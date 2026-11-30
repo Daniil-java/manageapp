@@ -258,6 +258,11 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
         return builder.build();
     }
 
+    /** Под картинкой-итогом дня (Premium, вечерние итоги): «📸 Поделиться днём» за этот день. */
+    public InlineKeyboardMarkup buildShareDayKeyboard(Long userId, LocalDate date) {
+        return TelegramKeyboard.builder().row(buildCardButton(userId, date)).build();
+    }
+
     /**
      * Карточка «мой день» для сторис и чатов (DayCardCalorieUpdateHandler). День — в кнопке:
      * сообщение «Сегодня», оставшееся со вчера, делится вчерашним днём.

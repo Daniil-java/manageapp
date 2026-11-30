@@ -11,12 +11,16 @@ import com.kuklin.manageapp.common.entities.TelegramUser;
 import com.kuklin.manageapp.common.scheduler.ScheduleProcessor;
 import com.kuklin.manageapp.common.telegram.BotIdentifier;
 import com.kuklin.manageapp.common.services.TelegramUserService;
+import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
+import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
+import com.kuklin.manageapp.payment.services.UserSubscriptionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -27,8 +31,10 @@ import java.util.concurrent.Executors;
 
 /**
  * Шедулер для ежедневных отчетов.
- * Отчёт (экран «Сегодня» + ИИ-разбор дня) — только если за день отчёта есть хотя бы одно блюдо:
- * неактивным пользователям отчёты не уходят и ИИ на них не тратится (08.10 — 98 отчётов в 21:00 МСК,
+ * Отчёт (экран «Сегодня» + ИИ-разбор дня) — только если за день отчёта есть хотя бы одно блюдо.
+ * У Premium вместо текстового экрана «Сегодня» — картинка-итог с похвалами (SummaryCardService);
+ * не отрисовалась — как раньше, текстом. ИИ-разбор у Premium — следом, у бесплатных его нет (MissingFeatureException).
+ * Неактивным пользователям отчёты не уходят и ИИ на них не тратится (08.10 — 98 отчётов в 21:00 МСК,
  * при этом остальных обращений к ИИ за сутки — около десятка).
  * <p>
  * Отчёты уходят параллельно, по {@code calorie.daily-summary.parallelism} одновременно: ИИ отвечает 10–30 с,
@@ -45,6 +51,9 @@ public class DailySummarySchedulerProcessor implements ScheduleProcessor {
     private final TelegramUserService telegramUserService;
     private final DishService dishService;
     private final InvitePromptSender invitePromptSender;
+    private final SummaryCardService summaryCardService;
+    private final UserSubscriptionService userSubscriptionService;
+    private final CalorieTexts texts;
 
     @Value("${calorie.daily-summary.parallelism:5}")
     private int parallelism = 5;
@@ -159,7 +168,7 @@ public class DailySummarySchedulerProcessor implements ScheduleProcessor {
 
             Long chatId = tgUser.getTelegramId();
 
-            todayUpdateHandler.sendTodayMessage(chatId, appUserId);
+            sendDayOverview(chatId, appUserId);
             try {
                 String dayReport = reportService.getDayAiReport(appUserId).getOrThrow();
                 calorieTelegramBot.sendReturnedMessage(chatId, dayReport);
@@ -176,6 +185,25 @@ public class DailySummarySchedulerProcessor implements ScheduleProcessor {
         } catch (MissingFeatureException e) {
             log.warn("scheduler day report access denied!");
         }
+    }
+
+    /**
+     * Обзор дня перед ИИ-разбором: Premium — картинка-итог с кнопкой «Поделиться днём», остальным (и если
+     * картинка не отрисовалась) — экран «Сегодня» текстом. Картинка — за сегодня, как и экран «Сегодня».
+     */
+    private void sendDayOverview(Long chatId, Long appUserId) {
+        if (userSubscriptionService.hasActiveSubscription(appUserId, BotIdentifier.CALORIE_BOT)) {
+            LocalDate today = LocalDate.now(userSettingsService.getZoneId(appUserId));
+            byte[] png = summaryCardService.buildDayCardOrNull(appUserId, today);
+            if (png != null) {
+                calorieTelegramBot.sendPhotoMessage(chatId, png, "day-summary.png",
+                        texts.get(appUserId, BotTextKeys.SUMMARY_DAY_CAPTION),
+                        todayUpdateHandler.buildShareDayKeyboard(appUserId, today));
+                return;
+            }
+            log.warn("[DailySummary] Summary card failed for userId={}, sending text", appUserId);
+        }
+        todayUpdateHandler.sendTodayMessage(chatId, appUserId);
     }
 
     @Override

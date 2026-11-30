@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * и пишем: в день без еды (голодание) достаточно воды. Не чаще раза в день.
  */
 @Component
-@Order(3)
+@Order(4)
 @RequiredArgsConstructor
 public class StreakAtRiskReminder implements RetentionReminder {
     static final int FROM_HOUR = 19;

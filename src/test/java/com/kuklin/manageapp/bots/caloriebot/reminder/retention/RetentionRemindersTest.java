@@ -10,7 +10,10 @@ import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfile;
 import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfileService;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderType;
+import com.kuklin.manageapp.bots.caloriebot.report.SummaryCardService;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.StreakDto;
+import com.kuklin.manageapp.bots.caloriebot.subscription.telegram.PremiumOfferButtons;
+import com.kuklin.manageapp.payment.services.UserSubscriptionService;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettings;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService;
 import org.junit.jupiter.api.BeforeEach;
@@ -171,6 +174,76 @@ class RetentionRemindersTest {
             reminder.send(at(19));
 
             verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🌙 Первый день в дневнике: 1 приём пищи, 450 ккал"));
+        }
+    }
+
+    @Nested
+    class FirstWeek {
+        private final DishService dishService = mock(DishService.class);
+        private final SummaryCardService summaryCardService = mock(SummaryCardService.class);
+        private final UserSubscriptionService subscriptionService = mock(UserSubscriptionService.class);
+        private final PremiumOfferButtons premiumOfferButtons = mock(PremiumOfferButtons.class);
+        private final FirstWeekReminder reminder = new FirstWeekReminder(bot, texts, dishService, summaryCardService,
+                subscriptionService, premiumOfferButtons, reminderService);
+
+        @BeforeEach
+        void firstDishWeekAgo() {
+            settings.setFirstDishFollowUpAt(dayAt(TODAY.minusDays(7), 13));
+            when(dishService.countDishDaysBetween(eq(USER_ID), any(), any(), any())).thenReturn(5L);
+            when(premiumOfferButtons.buildPremiumButton(any())).thenReturn(new InlineKeyboardButton("premium"));
+        }
+
+        @Test
+        void morningOfEighthDayIsDue() {
+            assertThat(reminder.isDue(at(9))).isTrue();
+            assertThat(reminder.isDue(at(12))).isFalse();
+
+            settings.setFirstDishFollowUpAt(dayAt(TODAY.minusDays(6), 13));
+            assertThat(reminder.isDue(at(9))).isFalse();
+        }
+
+        @Test
+        void almostEmptyWeekIsNotDue() {
+            when(dishService.countDishDaysBetween(eq(USER_ID), any(), any(), any())).thenReturn(1L);
+
+            assertThat(reminder.isDue(at(10))).isFalse();
+        }
+
+        @Test
+        void weekCountedFromFirstDayTillToday() {
+            reminder.isDue(at(10));
+
+            verify(dishService).countDishDaysBetween(eq(USER_ID), any(),
+                    eq(dayAt(TODAY.minusDays(7), 0)), eq(dayAt(TODAY, 0)));
+        }
+
+        @Test
+        void freeUserGetsPictureWithPremiumOffer() {
+            when(summaryCardService.buildWeekCardOrNull(USER_ID, TODAY.minusDays(7))).thenReturn(new byte[]{1});
+
+            reminder.send(at(10));
+
+            verify(bot).sendPhotoMessage(eq(CHAT_ID), any(byte[].class), eq("first-week.png"),
+                    argThat((String caption) -> caption.contains("Первая неделя") && caption.contains("💎 В Premium")),
+                    notNull());
+        }
+
+        @Test
+        void premiumUserGetsPictureWithoutOffer() {
+            when(subscriptionService.hasActiveSubscription(eq(USER_ID), any())).thenReturn(true);
+            when(summaryCardService.buildWeekCardOrNull(USER_ID, TODAY.minusDays(7))).thenReturn(new byte[]{1});
+
+            reminder.send(at(10));
+
+            verify(bot).sendPhotoMessage(eq(CHAT_ID), any(byte[].class), eq("first-week.png"),
+                    argThat((String caption) -> !caption.contains("Premium")), isNull());
+        }
+
+        @Test
+        void pictureFailureSendsTextOnly() {
+            reminder.send(at(10));
+
+            verify(bot).sendReturnedMessage(eq(CHAT_ID), startsWith("🎉 Первая неделя"), notNull(), isNull());
         }
     }
 

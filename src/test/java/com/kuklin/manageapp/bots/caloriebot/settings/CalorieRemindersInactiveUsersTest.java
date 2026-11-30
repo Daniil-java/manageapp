@@ -1,6 +1,8 @@
 package com.kuklin.manageapp.bots.caloriebot.settings;
 
 import com.kuklin.manageapp.bots.caloriebot.report.DailySummarySchedulerProcessor;
+import com.kuklin.manageapp.bots.caloriebot.report.SummaryCardService;
+import com.kuklin.manageapp.payment.services.UserSubscriptionService;
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
 import com.kuklin.manageapp.bots.caloriebot.report.ReportService;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
@@ -58,9 +60,48 @@ class CalorieRemindersInactiveUsersTest {
     class DailySummary {
         private final TodayUpdateHandler todayUpdateHandler = mock(TodayUpdateHandler.class);
         private final ReportService reportService = mock(ReportService.class);
+        private final SummaryCardService summaryCardService = mock(SummaryCardService.class);
+        private final UserSubscriptionService subscriptionService = mock(UserSubscriptionService.class);
         private final DailySummarySchedulerProcessor processor = new DailySummarySchedulerProcessor(
                 userSettingsService, todayUpdateHandler, reportService, bot, telegramUserService, dishService,
-                mock(InvitePromptSender.class));
+                mock(InvitePromptSender.class), summaryCardService, subscriptionService,
+                new CalorieTexts(new I18nProperties(), userSettingsService));
+
+        @Test
+        void premiumGetsSummaryPictureInsteadOfTodayText() {
+            lastDish(Instant.now().minusSeconds(1));
+            when(userSettingsService.getZoneId(USER_ID)).thenReturn(ZoneOffset.UTC);
+            when(subscriptionService.hasActiveSubscription(USER_ID, BotIdentifier.CALORIE_BOT)).thenReturn(true);
+            when(summaryCardService.buildDayCardOrNull(eq(USER_ID), any())).thenReturn(new byte[]{1, 2, 3});
+
+            processor.process();
+
+            verify(bot).sendPhotoMessage(eq(CHAT_ID), any(byte[].class), eq("day-summary.png"),
+                    startsWith("✨ Итог дня"), any());
+            verify(todayUpdateHandler, never()).sendTodayMessage(any(), any());
+            verify(reportService).getDayAiReport(USER_ID);
+        }
+
+        @Test
+        void premiumPictureFailureFallsBackToTodayText() {
+            lastDish(Instant.now().minusSeconds(1));
+            when(userSettingsService.getZoneId(USER_ID)).thenReturn(ZoneOffset.UTC);
+            when(subscriptionService.hasActiveSubscription(USER_ID, BotIdentifier.CALORIE_BOT)).thenReturn(true);
+
+            processor.process();
+
+            verify(todayUpdateHandler).sendTodayMessage(CHAT_ID, USER_ID);
+        }
+
+        @Test
+        void freeUserGetsNoPicture() {
+            lastDish(Instant.now().minusSeconds(1));
+
+            processor.process();
+
+            verifyNoInteractions(summaryCardService);
+            verify(todayUpdateHandler).sendTodayMessage(CHAT_ID, USER_ID);
+        }
 
         @BeforeEach
         void settings() {

@@ -54,6 +54,7 @@ public class UtmReportService {
             ReminderType.FIRST_DISH_THIRD, "без блюд, 3-е",
             ReminderType.FIRST_DAY_EVENING, "вечер 1-го дня",
             ReminderType.SECOND_DAY, "второй день",
+            ReminderType.FIRST_WEEK, "итоги 1-й недели",
             ReminderType.STREAK_AT_RISK, "серия под угрозой",
             ReminderType.COMEBACK_DAY, "пропустил день",
             ReminderType.COMEBACK_LONG, "пропал 4–5 дн.",
