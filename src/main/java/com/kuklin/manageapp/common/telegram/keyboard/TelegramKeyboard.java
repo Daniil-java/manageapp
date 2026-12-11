@@ -139,18 +139,18 @@ public class TelegramKeyboard {
         backCommand - для возвращения к прошлому состоянию сообщения, до календаря
 
         Set<LocalDate> - даты, которые должны быть недоступны в календаре
+        today - «сегодня» в зоне бота (сервер в UTC, поэтому LocalDate.now() тут не берём)
          */
     public static InlineKeyboardMarkup getDefaultCalendarBeforeToday(
             int year, int month,
             String prevCommand, String nextCommand, String chooseCommand,
             String backCommand,
-            Set<LocalDate> disabledDates
+            Set<LocalDate> disabledDates,
+            LocalDate today
     ) {
         YearMonth ym = YearMonth.of(year, month);
         LocalDate firstDay = ym.atDay(1);
         DayOfWeek firstDow = firstDay.getDayOfWeek();
-
-        LocalDate today = LocalDate.now();
 
         TelegramKeyboardBuilder builder = TelegramKeyboard.builder();
 

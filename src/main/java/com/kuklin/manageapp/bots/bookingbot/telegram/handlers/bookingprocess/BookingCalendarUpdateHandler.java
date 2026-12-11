@@ -2,6 +2,7 @@ package com.kuklin.manageapp.bots.bookingbot.telegram.handlers.bookingprocess;
 
 import com.kuklin.manageapp.bots.bookingbot.entities.BookingObject;
 import com.kuklin.manageapp.bots.bookingbot.services.AvailabilityService;
+import com.kuklin.manageapp.bots.bookingbot.services.BookingClock;
 import com.kuklin.manageapp.bots.bookingbot.services.BookingObjectService;
 import com.kuklin.manageapp.bots.bookingbot.services.BookingService;
 import com.kuklin.manageapp.bots.bookingbot.telegram.BookingTelegramBot;
@@ -31,6 +32,7 @@ public class BookingCalendarUpdateHandler implements BookingUpdateHandler {
     private final BookingObjectService bookingObjectService;
     private final AvailabilityService availabilityService;
     private final BookingObjectsUpdateHandler bookingObjectsUpdateHandler;
+    private final BookingClock bookingClock;
     private static final String RESPONSE_MSG = "\uD83D\uDCC5 Выберите дату: ";
 
     /*
@@ -80,7 +82,8 @@ public class BookingCalendarUpdateHandler implements BookingUpdateHandler {
                 Command.BOOKING_CALENDAR.getCommandText() + BookingTelegramBot.BOOKING_DELIMETER + bookingObjectId + BookingTelegramBot.BOOKING_DELIMETER,
                 Command.BOOKING_BOOKTIME.getCommandText() + BookingTelegramBot.BOOKING_DELIMETER + bookingObjectId + BookingTelegramBot.BOOKING_DELIMETER,
                 bookingObjectsUpdateHandler.getHandlerListName(),
-                getBookedAndNonWorksDates(bookingObjectId, from, to)
+                getBookedAndNonWorksDates(bookingObjectId, from, to),
+                bookingClock.getToday()
         );
 
         //Изменение уже существующего сообщения
@@ -109,7 +112,7 @@ public class BookingCalendarUpdateHandler implements BookingUpdateHandler {
     private int[] extractYearMonth(String data) {
         // {CALENDAR_CMD}{TGCLND_DELIMETER}{year}{TGCLND_DELIMETER}{month}
         if (!data.contains(TelegramKeyboard.DELIMETER)) {
-            LocalDate now = LocalDate.now();
+            LocalDate now = bookingClock.getToday();
             return new int[] {now.getYear(), now.getMonthValue()};
         }
         String[] parts = data.split(TelegramKeyboard.DELIMETER);

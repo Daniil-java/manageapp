@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,7 @@ public class BookingService {
     private final BookingRepository repository;
     private final AvailabilityService availabilityService;
     private final GoogleSheetsService googleSheetsService;
+    private final BookingClock bookingClock;
 
     /**
      * Создать или обновить бронь
@@ -86,7 +88,7 @@ public class BookingService {
 
         for (LocalDate date : bookedDates) {
             // 2. Находим правило для этой даты
-            List<AvailabilityRule> rules = availabilityService.findByBookingObjectIdAndDate(bookingObjectId, date);
+            List<AvailabilityRule> rules = availabilityService.findWorkingRulesForDate(bookingObjectId, date);
             if (rules.isEmpty()) continue;
 
             // Определяем рабочее окно (minStart, maxEnd, slotMinutes)
@@ -95,10 +97,7 @@ public class BookingService {
             int slotMinutes    = rules.stream().map(AvailabilityRule::getSlotDurationMinutes).max(Integer::compare).orElse(30);
 
             // 3. Генерируем все слоты
-            List<LocalTime[]> slots = new ArrayList<>();
-            for (LocalTime t = minStart; t.plusMinutes(slotMinutes).compareTo(maxEnd) <= 0; t = t.plusMinutes(slotMinutes)) {
-                slots.add(new LocalTime[]{t, t.plusMinutes(slotMinutes)});
-            }
+            List<LocalTime[]> slots = buildSlots(minStart, maxEnd, slotMinutes);
 
             // 4. Достаём все брони на этот день
             List<Booking> bookings = repository.findByBookingObjectIdAndStartTimeBetween(
@@ -125,13 +124,34 @@ public class BookingService {
         return fullyReserved;
     }
 
+    /**
+     * Слоты [начало, конец) с шагом slotMinutes внутри [minStart, maxEnd].
+     * LocalTime идёт по кругу: 23:30 + 30 мин = 00:00, что «меньше» 23:59 — без проверки на переход
+     * через полночь цикл с концом дня 23:59 никогда не кончался (OutOfMemoryError).
+     */
+    static List<LocalTime[]> buildSlots(LocalTime minStart, LocalTime maxEnd, int slotMinutes) {
+        List<LocalTime[]> slots = new ArrayList<>();
+        if (slotMinutes <= 0) {
+            return slots;
+        }
+        LocalTime start = minStart;
+        while (true) {
+            LocalTime end = start.plusMinutes(slotMinutes);
+            if (end.isBefore(start) || end.isAfter(maxEnd)) {
+                return slots;
+            }
+            slots.add(new LocalTime[]{start, end});
+            if (end.equals(maxEnd)) {
+                return slots;
+            }
+            start = end;
+        }
+    }
+
     public List<LocalTime[]> getAvailableSlots(Long bookingObjectId, LocalDate date,
                                                LocalTime minStart, LocalTime maxEnd, int slotMinutes) {
         // 1. Сгенерировать все слоты
-        List<LocalTime[]> slots = new ArrayList<>();
-        for (LocalTime t = minStart; t.plusMinutes(slotMinutes).compareTo(maxEnd) <= 0; t = t.plusMinutes(slotMinutes)) {
-            slots.add(new LocalTime[]{t, t.plusMinutes(slotMinutes)});
-        }
+        List<LocalTime[]> slots = buildSlots(minStart, maxEnd, slotMinutes);
 
         // 2. Достать брони на этот день
         List<Booking> bookings = repository.findByBookingObjectIdAndStartTimeBetween(
@@ -148,13 +168,15 @@ public class BookingService {
                                 b.getEndTime().toLocalTime().isAfter(slot[0])
                 ));
 
-        // 4. Если это сегодня — убрать слоты до текущего времени + шаг
-        if (date.isEqual(LocalDate.now())) {
-            LocalTime now = LocalTime.now();
+        // 4. Если это сегодня (по времени букингбота, не сервера) — убрать слоты до текущего времени + шаг
+        LocalDateTime nowDateTime = bookingClock.getNow();
+        if (date.isEqual(nowDateTime.toLocalDate())) {
+            LocalTime now = nowDateTime.toLocalTime();
             LocalTime threshold = now.plusMinutes(slotMinutes);
 
-            // если threshold >= maxEnd → день уже закончился
-            if (!threshold.isBefore(maxEnd)) {
+            // если threshold >= maxEnd → день уже закончился;
+            // threshold < now → порог перешёл через полночь, сегодня слотов уже нет
+            if (!threshold.isBefore(maxEnd) || threshold.isBefore(now)) {
                 return List.of();
             }
 

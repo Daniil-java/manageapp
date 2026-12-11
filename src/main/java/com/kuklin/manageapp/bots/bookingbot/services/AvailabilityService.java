@@ -70,20 +70,22 @@ public class AvailabilityService {
         return repository.findNonWorkingSpecificDates(bookingObjectId);
     }
 
-    public List<AvailabilityRule> getAllBySpecificDate(LocalDate localDate) {
-        return repository.findAllBySpecificDate(localDate);
-    }
-
-    public List<AvailabilityRule> getAllByDayOfWeek(DayOfWeek dayOfWeek) {
-        return repository.findAllByDayOfWeek(dayOfWeek);
-    }
-
     public List<AvailabilityRule> findByBookingObjectIdAndDate(Long bookingObjectId, LocalDate localDate) {
         List<AvailabilityRule> specific = repository.findByBookingObjectIdAndSpecificDate(bookingObjectId, localDate);
         if (!specific.isEmpty()) {
             return specific;
         }
         return repository.findByBookingObjectIdAndDayOfWeek(bookingObjectId, localDate.getDayOfWeek());
+    }
+
+    /**
+     * Рабочие правила объекта на дату: исключения на эту дату важнее правил дня недели.
+     * Пустой список — в этот день объект не работает (выходной или правил нет).
+     */
+    public List<AvailabilityRule> findWorkingRulesForDate(Long bookingObjectId, LocalDate localDate) {
+        return findByBookingObjectIdAndDate(bookingObjectId, localDate).stream()
+                .filter(AvailabilityRule::isWorking)
+                .toList();
     }
 
     public List<DayOfWeek> getNonWorkingDaysOfWeek(Long bookingObjectId) {

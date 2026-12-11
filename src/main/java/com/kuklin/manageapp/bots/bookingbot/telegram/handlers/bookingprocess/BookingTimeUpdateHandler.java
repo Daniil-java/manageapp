@@ -16,7 +16,6 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -37,6 +36,7 @@ public class BookingTimeUpdateHandler implements com.kuklin.manageapp.bots.booki
     private final BookingUpdateHandler bookingUpdateHandler;
     private final BookingObjectService bookingObjectService;
     private static final String RESPONSE_MSG = "У вас есть 10 минут, чтобы выбрать время \n⏰Выберите время: ";
+    private static final String NO_SLOTS_MSG = "😔 На этот день свободного времени нет — выберите другую дату.";
     private static final String BACK_TXT = "Назад";
     private static final String BACK_CMD = Command.BOOKING_CALENDAR.getCommandText() + BookingTelegramBot.BOOKING_DELIMETER + "%s";
 
@@ -60,36 +60,29 @@ public class BookingTimeUpdateHandler implements com.kuklin.manageapp.bots.booki
         int[] yearMonthDay = extractYearMonthDay(data);
         //Получение даты форматы LocalDate
         LocalDate localDate = LocalDate.of(yearMonthDay[0], yearMonthDay[1], yearMonthDay[2]);
-        //Получение конкретного дня формата DayOfWeek, из конкретной даты
-        DayOfWeek dayOfWeek = localDate.getDayOfWeek();
-
         /*
-        Получение специфических правил, актуальных для конкретного объекта.
+        Рабочие правила выбранного объекта на эту дату (как и в календаре).
         Правил может быть несколько. Они могут друг друга перекрывать.
-        Специфические правила важнее обычных.
+        Специфические правила (на конкретную дату) важнее правил дня недели.
          */
-        List<AvailabilityRule> rules = availabilityService.getAllBySpecificDate(localDate);
+        List<AvailabilityRule> rules = availabilityService.findWorkingRulesForDate(bookingObjectId, localDate);
 
-        //Если нет специфических правил - находим обычные правила
-        if (rules.isEmpty()) {
-            //Получение обычных правил
-            //Подразумевается, если день не рабочий, то до сюда дойти не должно
-            rules = availabilityService.getAllByDayOfWeek(dayOfWeek);
-        }
-
-        //Генерация списка свободных интервалов на основе правил и уже забронированных слотов
-        List<LocalTime[]> slots = processDates(rules, bookingObjectId, localDate);
+        //Генерация списка свободных интервалов на основе правил и уже забронированных слотов.
+        //Нет рабочих правил (выходной, старая кнопка календаря) — свободного времени нет.
+        List<LocalTime[]> slots = rules.isEmpty()
+                ? List.of()
+                : processDates(rules, bookingObjectId, localDate);
 
         bookingTelegramBot.sendEditMessage(
                 chatId,
-                getResponseMsg(bookingObjectId, localDate),
+                getResponseMsg(bookingObjectId, localDate, slots.isEmpty()),
                 messageId,
                         //Создание клавиатуры со свободными интервалами.
                 getTimeSlotsKeyboard(slots, localDate, bookingObjectId)
         );
     }
 
-    private String getResponseMsg(Long bookingObjectId, LocalDate localDate) {
+    private String getResponseMsg(Long bookingObjectId, LocalDate localDate, boolean noSlots) {
         BookingObject bookingObject = bookingObjectService
                 .getByIdOrNull(bookingObjectId);
 
@@ -98,7 +91,7 @@ public class BookingTimeUpdateHandler implements com.kuklin.manageapp.bots.booki
         StringBuilder sb = new StringBuilder();
         sb.append("✨ ").append(bookingObject.getName()).append(" ✨").append("\n\n");
         sb.append("📅 ").append(localDate.format(formatter)).append("\n\n");
-        sb.append(RESPONSE_MSG).append("\n");
+        sb.append(noSlots ? NO_SLOTS_MSG : RESPONSE_MSG).append("\n");
         sb.append("━━━━━━━━━━━━━━━");
 
         return sb.toString();

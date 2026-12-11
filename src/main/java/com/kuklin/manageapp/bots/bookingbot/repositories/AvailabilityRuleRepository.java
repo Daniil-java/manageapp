@@ -26,10 +26,6 @@ public interface AvailabilityRuleRepository extends JpaRepository<AvailabilityRu
             "and r.working = false")
     List<LocalDate> findNonWorkingSpecificDates(@Param("objectId") Long bookingObjectId);
 
-    List<AvailabilityRule> findAllBySpecificDate(LocalDate localDate);
-
-    List<AvailabilityRule> findAllByDayOfWeek(DayOfWeek dayOfWeek);
-
     List<AvailabilityRule> findByBookingObjectIdAndWorkingFalse(Long bookingObjectId);
 }
 

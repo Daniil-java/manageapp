@@ -1,6 +1,7 @@
 package com.kuklin.manageapp.bots.bookingbot.processors;
 
 import com.kuklin.manageapp.bots.bookingbot.entities.Booking;
+import com.kuklin.manageapp.bots.bookingbot.services.BookingClock;
 import com.kuklin.manageapp.bots.bookingbot.services.BookingService;
 import com.kuklin.manageapp.bots.bookingbot.telegram.BookingTelegramBot;
 import com.kuklin.manageapp.common.entities.TelegramUser;
@@ -23,6 +24,7 @@ public class BookingStatusScheduleProcessor implements ScheduleProcessor {
     private final BookingService bookingService;
     private final TelegramUserService telegramUserService;
     private final BookingTelegramBot bookingTelegramBot;
+    private final BookingClock bookingClock;
     private static final String BOOKING_REMOVE = "Время бронирование истекло!";
     @Override
     @Transactional
@@ -36,7 +38,9 @@ public class BookingStatusScheduleProcessor implements ScheduleProcessor {
     }
 
     private void checkAndProcessBooked(List<Booking> bookings) {
-        LocalDateTime now = LocalDateTime.now();
+        // Время брони — местное (как выбрал клиент), сравниваем с «сейчас» букингбота, а не сервера (UTC).
+        // updatedAt ниже ставит Hibernate по часам сервера — там LocalDateTime.now() верен.
+        LocalDateTime now = bookingClock.getNow();
         for (Booking booking : bookings) {
             if (booking.getEndTime().isBefore(now)) {
                 bookingService.updateStatus(booking, Booking.Status.COMPLETED);
