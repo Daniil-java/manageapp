@@ -22,6 +22,25 @@ public class KeyboardTemplates {
     private static final String NO_ACTION = TelegramKeyboard.NO_ACTION;
 
     /**
+     * Колбэк сохранения поля профиля (единственная проверка SET для редактора и диалога профиля).
+     * Форматы (разделитель — пробел):
+     * - выбор варианта (buildEnumKeyboard): "{команда} {поле} {значение} SET" — SET четвёртым;
+     * - счётчик (buildNumericKeyboard): "{команда} {поле} SET {число}" — SET третьим, шаг — "{команда} {поле} ADJ {число}".
+     * Сравниваем позиции, а не ищем подстроку: поле или значение с «SET» внутри (RESET_WEIGHT, SETTINGS)
+     * не должно сохранять с первого нажатия или перескакивать шаг диалога.
+     */
+    public static boolean isSetCallback(String data) {
+        if (data == null) {
+            return false;
+        }
+        String[] parts = data.split(TelegramBot.DEFAULT_DELIMETER);
+        if (parts.length != 4) {
+            return false;
+        }
+        return SET_CMD.equals(parts[2]) || SET_CMD.equals(parts[3]);
+    }
+
+    /**
      * «← Назад» без сохранения: в редакторе профиля — к списку полей,
      * в пошаговом заполнении (диалоге) — к экрану профиля, уже сохранённые шаги остаются.
      */

@@ -26,7 +26,7 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKe
 import java.util.EnumMap;
 import java.util.Map;
 
-import static com.kuklin.manageapp.bots.caloriebot.profile.telegram.editbuttons.KeyboardTemplates.SET_CMD;
+import static com.kuklin.manageapp.bots.caloriebot.profile.telegram.editbuttons.KeyboardTemplates.isSetCallback;
 
 /*
 * Обработчик команды редактирования полей
@@ -58,7 +58,7 @@ public class CalorieNutritionProfileEditCallbackUpdateHandler implements Calorie
             UserNutritionProfile profile = userNutritionProfileService
                     .getOrCreateProfile(telegramUser.getAppUserId());
             handleAction(profile, update, telegramUser);
-            if (update.getCallbackQuery().getData().contains(SET_CMD)) {
+            if (isSetCallback(update.getCallbackQuery().getData())) {
                 sendMainMessage(update, telegramUser);
             }
         }

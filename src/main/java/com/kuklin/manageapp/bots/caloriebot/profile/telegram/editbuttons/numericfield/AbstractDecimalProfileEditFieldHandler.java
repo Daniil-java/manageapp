@@ -32,11 +32,6 @@ import static com.kuklin.manageapp.bots.caloriebot.profile.telegram.CalorieNutri
 public abstract class AbstractDecimalProfileEditFieldHandler
         implements ProfileEditFieldHandler {
 
-    //Команда для сохранения новых значений
-    protected static final String SET_CMD = "SET";
-    //Команда для продолжения работы со старым значением, без сохранения
-    protected static final String ADJ_CMD = "ADJ";
-
 
     protected final UserNutritionProfileService profileService;
     protected final CalorieNutritionProfileEditCallbackUpdateHandler callbackHandler;
@@ -101,7 +96,7 @@ public abstract class AbstractDecimalProfileEditFieldHandler
             }
 
             //Если нужно сохранить новые данные
-            if (query.getData().contains(SET_CMD)) {
+            if (KeyboardTemplates.isSetCallback(query.getData())) {
                 profile = applyValue(profile, value);
                 try {
                     //Обновляем данные

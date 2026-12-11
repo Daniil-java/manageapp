@@ -17,7 +17,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.kuklin.manageapp.bots.caloriebot.profile.telegram.editbuttons.KeyboardTemplates.SET_CMD;
+import static com.kuklin.manageapp.bots.caloriebot.profile.telegram.editbuttons.KeyboardTemplates.isSetCallback;
 import static com.kuklin.manageapp.bots.caloriebot.profile.telegram.editbuttons.ProfileEditAction.*;
 
 /*
@@ -91,7 +91,7 @@ public class NutritionProfileDialogueUpdateHandler implements CalorieBotUpdateHa
 
         //Команда SET присутствует тогда, когда нужно переключаться на следующий хендер
         //Если этой команды нет, значит обработчик еще не закончил свои операции
-        if (!data.contains(SET_CMD)) {
+        if (!isSetCallback(data)) {
             handleAction(action, profile, update, telegramUser);
             return;
         }

@@ -108,6 +108,33 @@ class KeyboardTemplatesTest {
         assertThat(getTexts(markup).get(0)).containsExactly("MALE", "FEMALE");
     }
 
+    /** «Сохранить» счётчика и вариант enum-клавиатуры — сохранение; шаги, «Назад», подпись — нет. */
+    @Test
+    void setCallbackRecognizedOnRealKeyboards() {
+        InlineKeyboardMarkup age = buildAge(30, 1, 130);
+        InlineKeyboardMarkup sex = KeyboardTemplates.buildEnumKeyboard(
+                Command.CALORIE_PROFILE_DIALOGUE, ProfileEditAction.SEX, EnumSet.allOf(UserNutritionProfile.Sex.class), 2,
+                value -> ((UserNutritionProfile.Sex) value).name(), null, "← Назад");
+
+        assertThat(KeyboardTemplates.isSetCallback(age.getKeyboard().get(3).get(1).getCallbackData())).isTrue();
+        assertThat(getCallbacks(sex.getKeyboard().get(0))).allMatch(KeyboardTemplates::isSetCallback);
+
+        assertThat(getCallbacks(age.getKeyboard().get(2))).noneMatch(KeyboardTemplates::isSetCallback);
+        assertThat(KeyboardTemplates.isSetCallback(age.getKeyboard().get(0).get(0).getCallbackData())).isFalse();
+        assertThat(KeyboardTemplates.isSetCallback(age.getKeyboard().get(3).get(0).getCallbackData())).isFalse();
+        assertThat(KeyboardTemplates.isSetCallback(sex.getKeyboard().get(1).get(0).getCallbackData())).isFalse();
+    }
+
+    /** «SET» внутри кода поля или значения — не сохранение (раньше contains("SET") считал иначе). */
+    @Test
+    void setInsideFieldOrValueIsNotSet() {
+        assertThat(KeyboardTemplates.isSetCallback("/profileedit SETTINGS ADJ 5")).isFalse();
+        assertThat(KeyboardTemplates.isSetCallback("/profiledialogue GOAL RESET_WEIGHT")).isFalse();
+        assertThat(KeyboardTemplates.isSetCallback("/profileedit GOAL RESET_WEIGHT SET")).isTrue();
+        assertThat(KeyboardTemplates.isSetCallback("/profileedit SEX")).isFalse();
+        assertThat(KeyboardTemplates.isSetCallback(null)).isFalse();
+    }
+
     private static InlineKeyboardMarkup buildAge(int value, int min, int max) {
         return KeyboardTemplates.buildNumericKeyboard(Command.CALORIE_PROFILE_EDIT, ProfileEditAction.AGE, value, 20,
                 min, max, 1, 5, 10, v -> "Возраст: " + v, "Сохранить", "← Назад");
