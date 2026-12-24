@@ -55,6 +55,11 @@ public record VideoCard(
     public record Music(String mood, String tempo, String changes, String search) {
     }
 
+    /** Та же карточка с другими названиями и описаниями. */
+    public VideoCard withPacks(Pack newRu, Pack newEn) {
+        return new VideoCard(title, hero, conflict, twist, scenes, newRu, newEn, music, sources, doubts);
+    }
+
     public String buildRuText() {
         return scenes.stream().map(Scene::ru).filter(t -> !isEmpty(t)).collect(Collectors.joining("\n"));
     }

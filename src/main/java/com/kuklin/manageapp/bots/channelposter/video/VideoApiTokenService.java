@@ -10,6 +10,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
 
 /**
  * Ключи к API роликов. Ключ показывается один раз в чате админа, в БД — только SHA-256.
@@ -18,6 +19,8 @@ import java.util.HexFormat;
 @Service
 @RequiredArgsConstructor
 public class VideoApiTokenService {
+    /** Ключ с этим именем действует от имени автора: выбирает темы и даёт «Ок» на сценарий. */
+    public static final String OWNER_NAME = "pult";
     private static final int TOKEN_BYTES = 32;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -35,8 +38,16 @@ public class VideoApiTokenService {
     }
 
     public boolean isValid(String token) {
-        if (token == null || token.isBlank()) return false;
-        return repository.findByTokenHash(buildHash(token.trim())).isPresent();
+        return findByToken(token).isPresent();
+    }
+
+    public boolean isOwner(String token) {
+        return findByToken(token).filter(entity -> OWNER_NAME.equals(entity.getName())).isPresent();
+    }
+
+    private Optional<VideoApiToken> findByToken(String token) {
+        if (token == null || token.isBlank()) return Optional.empty();
+        return repository.findByTokenHash(buildHash(token.trim()));
     }
 
     private static String buildHash(String token) {

@@ -31,9 +31,10 @@ class VideoPosterUpdateHandlerTest {
     private final VideoRuleService ruleService = mock(VideoRuleService.class);
     private final ContentSourceService sourceService = mock(ContentSourceService.class);
     private final VideoProperties properties = new VideoProperties();
-    private final VideoPosterUpdateHandler handler = new VideoPosterUpdateHandler(bot,
-            new VideoProjectService(repository, mock(VideoLinkRepository.class), TestJson.MAPPER),
-            pipeline, tokenService, ruleService, sourceService, properties);
+    private final VideoProjectService projectService =
+            new VideoProjectService(repository, mock(VideoLinkRepository.class), TestJson.MAPPER);
+    private final VideoPosterUpdateHandler handler = new VideoPosterUpdateHandler(bot, projectService,
+            new VideoDeskService(projectService, pipeline, sourceService, properties), pipeline, tokenService, ruleService, sourceService, properties);
     private final VideoProject project = new VideoProject().setId(7L).setTitle("New Coke").setStatus(Status.SUGGESTED);
 
     @BeforeEach

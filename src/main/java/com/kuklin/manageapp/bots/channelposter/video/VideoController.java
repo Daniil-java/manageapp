@@ -39,7 +39,8 @@ public class VideoController {
     }
 
     public record Details(Long id, Status status, String title, String pitch, String url, String sourceName,
-                          String sourceText, boolean ownScript, String note, VideoCard draft, VideoCard finalCard, List<Link> links) {
+                          String sourceText, boolean ownScript, String note, VideoCard draft, VideoCard finalCard, List<Link> links,
+                          Instant updated) {
     }
 
     public record Link(String platform, String lang, String account, String url) {
@@ -138,7 +139,7 @@ public class VideoController {
                 .toList();
         return new Details(p.getId(), p.getStatus(), p.getDisplayTitle(), p.getPitch(), p.getUrl(), p.getSourceName(),
                 p.getContent(), p.isOwnScript(), p.getNote(), projectService.parseCardOrNull(p.getDraft()),
-                projectService.parseCardOrNull(p.getFinalCard()), links);
+                projectService.parseCardOrNull(p.getFinalCard()), links, p.getUpdated());
     }
 
     private static ResponseEntity<?> buildUnauthorized() {

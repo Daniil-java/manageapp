@@ -15,6 +15,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class VideoRuleService {
 
+    public static final int MAX_TEXT = 300;
     private static final String BAN_REASON = "стоп-тема: ";
 
     private final VideoRuleRepository repository;

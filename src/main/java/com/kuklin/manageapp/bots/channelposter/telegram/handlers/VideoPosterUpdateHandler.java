@@ -1,8 +1,6 @@
 package com.kuklin.manageapp.bots.channelposter.telegram.handlers;
 
-import com.kuklin.manageapp.bots.channelposter.components.source.TextUtils;
 import com.kuklin.manageapp.bots.channelposter.entities.source.ContentSource;
-import com.kuklin.manageapp.bots.channelposter.model.source.FetchedItem;
 import com.kuklin.manageapp.bots.channelposter.services.source.ContentSourceService;
 import com.kuklin.manageapp.bots.channelposter.telegram.ChannelPosterTelegramBot;
 import com.kuklin.manageapp.bots.channelposter.video.*;
@@ -16,12 +14,10 @@ import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.objects.Message;
 import org.telegram.telegrambots.meta.api.objects.Update;
 
-import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 import static com.kuklin.manageapp.bots.channelposter.video.VideoMessages.*;
 
@@ -59,19 +55,13 @@ public class VideoPosterUpdateHandler implements ChannelPosterUpdateHandler {
             /video token <i>имя</i> — ключ для Пульта или Claude""";
 
     private static final int LIST_LIMIT = 25;
-    private static final int MAX_RULE = 300;
-    // короче — это тема, а не сценарий
-    private static final int MIN_OWN_SCRIPT = 100;
     private static final int MAX_TOKEN_NAME = 40;
     private static final Set<Status> ACTIVE = EnumSet.of(Status.PICKED, Status.FAILED, Status.DRAFT, Status.REVIEW,
             Status.APPROVED, Status.IN_WORK, Status.READY);
-    private static final Set<Status> CAN_TAKE = EnumSet.of(Status.CANDIDATE, Status.SUGGESTED,
-            Status.REJECTED, Status.DECLINED);
-    private static final Set<Status> TOPIC = EnumSet.of(Status.CANDIDATE, Status.SUGGESTED);
-    private static final Set<Status> CAN_NOTE = EnumSet.of(Status.DRAFT, Status.REVIEW, Status.APPROVED);
 
     private final ChannelPosterTelegramBot bot;
     private final VideoProjectService projectService;
+    private final VideoDeskService deskService;
     private final VideoPipeline pipeline;
     private final VideoApiTokenService tokenService;
     private final VideoRuleService ruleService;
@@ -96,16 +86,14 @@ public class VideoPosterUpdateHandler implements ChannelPosterUpdateHandler {
 
         try {
             Long id = Long.parseLong(data[2]);
-            Optional<VideoProject> changed = changeByButton(data[1], id);
+            Optional<VideoProject> changed = deskService.act(id, VideoDeskService.Action.valueOf(data[1]));
             bot.sendEditMessageReplyMarkupNull(chatId, message.getMessageId());
             if (changed.isEmpty()) {
                 bot.sendReturnedMessage(chatId, buildAlreadyHandled(id));
                 return;
             }
-            // черновик — только после сохранения статуса, иначе конвейер ещё не увидит PICKED
-            if (changed.get().getStatus() == Status.PICKED) pipeline.startDraft(id);
             if (data[1].equals(SOURCE_CMD)) {
-                disableSource(chatId, changed.get());
+                sendSourceDisabled(chatId, changed.get());
                 return;
             }
             bot.sendReturnedMessage(chatId, buildAnswer(data[1], id));
@@ -115,37 +103,13 @@ public class VideoPosterUpdateHandler implements ChannelPosterUpdateHandler {
         }
     }
 
-    private Optional<VideoProject> changeByButton(String cmd, Long id) {
-        return switch (cmd) {
-            case TAKE_CMD -> projectService.change(id, CAN_TAKE, this::pick);
-            case RETRY_CMD -> projectService.change(id, EnumSet.of(Status.FAILED, Status.DRAFT), this::pick);
-            case NO_CMD -> projectService.change(id, TOPIC, p -> p.setStatus(Status.DECLINED));
-            // REJECTED, а не DECLINED: не понравился источник, на вкус это не влияет
-            case SOURCE_CMD -> projectService.change(id, TOPIC, p -> p.setStatus(Status.REJECTED).setReason("источник отключён"));
-            case LATER_CMD -> projectService.change(id, TOPIC, p -> p.setStatus(Status.CANDIDATE)
-                    .setSuggestAfter(Instant.now().plus(properties.getLaterAfter())));
-            case DROP_CMD -> projectService.change(id, EnumSet.of(Status.FAILED, Status.DRAFT, Status.REVIEW),
-                    p -> p.setStatus(Status.DECLINED));
-            case OK_CMD -> projectService.change(id, EnumSet.of(Status.REVIEW), p -> p.setStatus(Status.APPROVED));
-            case REWORK_CMD -> projectService.change(id, EnumSet.of(Status.REVIEW), p -> p.setStatus(Status.DRAFT));
-            default -> Optional.empty();
-        };
-    }
-
-    private void disableSource(Long chatId, VideoProject project) {
+    private void sendSourceDisabled(Long chatId, VideoProject project) {
         ContentSource source = project.getSourceId() == null ? null
                 : sourceService.findById(project.getSourceId()).orElse(null);
-        if (source == null) {
-            bot.sendReturnedMessage(chatId, "Этого источника уже нет в списке — /src");
-            return;
-        }
-        sourceService.setActive(source, false);
-        bot.sendReturnedMessage(chatId, "🚫 «" + escape(source.getName()) + "» отключён, его темы больше не придут."
+        bot.sendReturnedMessage(chatId, source == null
+                ? "Этого источника уже нет в списке — /src"
+                : "🚫 «" + escape(source.getName()) + "» отключён, его темы больше не придут."
                 + "\nВернуть: <code>/src on " + source.getId() + "</code>");
-    }
-
-    private void pick(VideoProject project) {
-        project.setStatus(Status.PICKED).setDraftAttempts(0).setLastError(null).setFinalCard(null);
     }
 
     private String buildAnswer(String cmd, Long id) {
@@ -227,7 +191,7 @@ public class VideoPosterUpdateHandler implements ChannelPosterUpdateHandler {
     }
 
     private void saveNote(Long chatId, Long id, String note) {
-        boolean saved = projectService.change(id, CAN_NOTE, p -> p.setNote(note).setStatus(Status.DRAFT)).isPresent();
+        boolean saved = deskService.addNote(id, note).isPresent();
         bot.sendReturnedMessage(chatId, saved
                 ? "✏️ Записал. Claude учтёт и пришлёт сценарий заново."
                 : buildAlreadyHandled(id));
@@ -238,23 +202,16 @@ public class VideoPosterUpdateHandler implements ChannelPosterUpdateHandler {
             bot.sendReturnedMessage(chatId, "Пришли ссылку или тему: <code>/video add как изобрели чипсы</code>");
             return;
         }
-        boolean link = topic.startsWith("http://") || topic.startsWith("https://");
-        VideoProject project = projectService.createPicked(new FetchedItem()
-                .setExternalId("own:" + UUID.randomUUID())
-                .setUrl(link ? topic.split("\\s+")[0] : null)
-                .setTitle(topic));
-        pipeline.startDraft(project.getId());
-        bot.sendReturnedMessage(chatId, buildAnswer(TAKE_CMD, project.getId()));
+        bot.sendReturnedMessage(chatId, buildAnswer(TAKE_CMD, deskService.addTopic(topic).getId()));
     }
 
     private void addOwnScript(Long chatId, String text) {
-        if (text.length() < MIN_OWN_SCRIPT) {
+        if (text.length() < VideoDeskService.MIN_OWN_SCRIPT) {
             bot.sendReturnedMessage(chatId, "Пришли текст диктора целиком, одним сообщением: <code>/video write В 1853 году повар…</code>"
                     + "\nНужна только тема, а сценарий напишет ИИ — <code>/video add</code>");
             return;
         }
-        VideoProject project = projectService.createOwnScript(TextUtils.truncate(text.lines().findFirst().orElse(text), 80), text);
-        pipeline.startDraft(project.getId());
+        VideoProject project = deskService.addScript(text);
         bot.sendReturnedMessage(chatId, "✍️ Раскладываю твой текст #" + project.getId()
                 + " по сценам и перевожу — пара минут. Слова не меняю.");
     }
@@ -272,8 +229,8 @@ public class VideoPosterUpdateHandler implements ChannelPosterUpdateHandler {
     }
 
     private void setFocus(Long chatId, String text) {
-        if (text.length() > MAX_RULE) {
-            bot.sendReturnedMessage(chatId, "Длинновато — уложись в " + MAX_RULE + " символов.");
+        if (text.length() > VideoRuleService.MAX_TEXT) {
+            bot.sendReturnedMessage(chatId, "Длинновато — уложись в " + VideoRuleService.MAX_TEXT + " символов.");
             return;
         }
         if (!text.isEmpty()) ruleService.setFocus(text.equalsIgnoreCase("off") ? null : text);
@@ -281,7 +238,7 @@ public class VideoPosterUpdateHandler implements ChannelPosterUpdateHandler {
     }
 
     private void addBan(Long chatId, String text) {
-        if (text.isEmpty() || text.length() > MAX_RULE) {
+        if (text.isEmpty() || text.length() > VideoRuleService.MAX_TEXT) {
             bot.sendReturnedMessage(chatId, "Что не предлагать? Например: <code>/video ban алкоголь</code>");
             return;
         }
