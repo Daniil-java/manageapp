@@ -5,11 +5,14 @@ import com.kuklin.manageapp.bots.channelposter.components.source.SourceHttpClien
 import com.kuklin.manageapp.bots.channelposter.entities.source.ContentSource;
 import com.kuklin.manageapp.bots.channelposter.model.source.FetchedItem;
 import lombok.extern.slf4j.Slf4j;
+import org.jsoup.HttpStatusException;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Обходит источники: скачивает свежие материалы и складывает новые в channel_source_item.
@@ -37,11 +40,11 @@ public class SourceFetchService {
     }
 
     /**
-     * @return сколько новых материалов добавлено со всех активных источников
+     * @return сколько новых материалов добавлено со всех активных источников постов
      */
     public int fetchAllActive() {
         int added = 0;
-        for (ContentSource source : sourceService.getActive()) {
+        for (ContentSource source : sourceService.getActive(ContentSource.Purpose.POST)) {
             FetchResult result = fetch(source);
             added += result.added();
             log.info("Source #{} {}: found {}, new {}{}", source.getId(), source.getName(),
@@ -66,6 +69,26 @@ public class SourceFetchService {
             sourceService.markFailure(source, error);
             return new FetchResult(0, 0, error);
         }
+    }
+
+    /**
+     * Страница архива ленты: WordPress отдаёт старые статьи по ?paged=2, 3…
+     *
+     * @return пусто, если архива нет: такой страницы не существует или пришла та же первая
+     */
+    public List<FetchedItem> fetchArchivePage(ContentSource source, int page, List<FetchedItem> firstPage) throws Exception {
+        String address = source.getAddress();
+        List<FetchedItem> items;
+        try {
+            items = preview(new ContentSource().setType(source.getType()).setName(source.getName())
+                    .setMaxItems(source.getMaxItems())
+                    .setAddress(address + (address.contains("?") ? "&" : "?") + "paged=" + page));
+        } catch (HttpStatusException e) {
+            if (e.getStatusCode() == 404) return List.of();
+            throw e;
+        }
+        Set<String> known = firstPage.stream().map(FetchedItem::getExternalId).collect(Collectors.toSet());
+        return items.stream().allMatch(item -> known.contains(item.getExternalId())) ? List.of() : items;
     }
 
     /**

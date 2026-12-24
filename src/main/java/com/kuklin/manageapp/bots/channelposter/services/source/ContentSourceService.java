@@ -19,6 +19,10 @@ public class ContentSourceService {
         return repository.findAllByActiveTrueOrderByIdAsc();
     }
 
+    public List<ContentSource> getActive(ContentSource.Purpose purpose) {
+        return repository.findAllByActiveTrueAndPurposeOrderByIdAsc(purpose);
+    }
+
     public List<ContentSource> getAll() {
         return repository.findAllByOrderByIdAsc();
     }
@@ -31,14 +35,21 @@ public class ContentSourceService {
         return repository.existsByTypeAndAddress(type, address);
     }
 
-    public ContentSource create(ContentSource.SourceType type, String name, String address, int maxItems) {
+    public ContentSource create(ContentSource.SourceType type, String name, String address, int maxItems,
+                                ContentSource.Purpose purpose) {
         return repository.save(new ContentSource()
                 .setType(type)
                 .setName(name)
                 .setAddress(address)
                 .setActive(true)
+                .setPurpose(purpose)
                 .setMaxItems(maxItems)
                 .setFailCount(0));
+    }
+
+    /** @param page null — архив кончился */
+    public ContentSource setArchivePage(ContentSource source, Integer page) {
+        return repository.save(source.setArchivePage(page));
     }
 
     public ContentSource setActive(ContentSource source, boolean active) {

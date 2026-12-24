@@ -143,6 +143,14 @@ channelposter:
   review-ttl: ${CHANNELPOSTER_REVIEW_TTL:3d}             # пост на проверке дольше — снимаем с конвейера
   poll-results-hour: ${CHANNELPOSTER_POLL_RESULTS_HOUR:21}           # итоги квиза/опроса — на следующий день в этот час (МСК)
   poll-results-min-voters: ${CHANNELPOSTER_POLL_RESULTS_MIN_VOTERS:3} # меньше голосов — итоги не публикуем
+  # Конвейер роликов (VideoProperties): темы утром → выбор в боте → черновик сценария → Claude и Пульт через /video/**
+  video:
+    topics-per-day: ${CHANNELPOSTER_VIDEO_TOPICS_PER_DAY:5}
+    other-topics-per-day: ${CHANNELPOSTER_VIDEO_OTHER_TOPICS_PER_DAY:1}   # из них не про главную тему (/video focus)
+    ideas-per-day: ${CHANNELPOSTER_VIDEO_IDEAS_PER_DAY:15}   # историй, которые ИИ вспоминает сам (проверяем по Википедии)
+    min-score: ${CHANNELPOSTER_VIDEO_MIN_SCORE:7}            # оценка AI 0–10, с которой тема доходит до админа
+    seconds: ${CHANNELPOSTER_VIDEO_SECONDS:60}               # длина ролика
+    later-after: ${CHANNELPOSTER_VIDEO_LATER_AFTER:7d}       # кнопка «Потом»
 
 calorie:
   ai-input:

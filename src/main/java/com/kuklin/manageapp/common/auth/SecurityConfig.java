@@ -62,6 +62,8 @@ public class SecurityConfig {
                         .requestMatchers("/nicotine/**").permitAll()
                         // API авиабота для виджета: авторизация личным токеном X-Avia-Token в самом контроллере
                         .requestMatchers("/avia/**").permitAll()
+                        // Конвейер роликов для Пульта и Claude: ключ X-Video-Token проверяет сам контроллер
+                        .requestMatchers("/video/**").permitAll()
                         // Healthcheck Railway и внешнего мониторинга — только UP/DOWN, без деталей.
                         // Остальной Actuator (метрики пула БД, потоков) — карта внутренностей, только ADMIN
                         .requestMatchers(DomainUrlFilter.HEALTH_PATH).permitAll()

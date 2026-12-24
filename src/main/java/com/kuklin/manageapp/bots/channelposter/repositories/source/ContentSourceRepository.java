@@ -11,6 +11,8 @@ public interface ContentSourceRepository extends JpaRepository<ContentSource, Lo
 
     List<ContentSource> findAllByActiveTrueOrderByIdAsc();
 
+    List<ContentSource> findAllByActiveTrueAndPurposeOrderByIdAsc(ContentSource.Purpose purpose);
+
     List<ContentSource> findAllByOrderByIdAsc();
 
     boolean existsByTypeAndAddress(ContentSource.SourceType type, String address);

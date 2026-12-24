@@ -31,8 +31,15 @@ public class ContentSource {
 
     private Boolean active;
 
+    // POST — посты канала, VIDEO — истории для роликов (video/VideoTopicService)
+    @Enumerated(EnumType.STRING)
+    private Purpose purpose = Purpose.POST;
+
     // сколько самых свежих материалов брать за один сбор
     private Integer maxItems;
+
+    // какую страницу архива ленты читать следующей; null — архива нет или он прочитан. Только для VIDEO
+    private Integer archivePage;
 
     private Instant lastFetchedAt;
     private Instant lastSuccessAt;
@@ -44,5 +51,9 @@ public class ContentSource {
 
     public enum SourceType {
         RSS, PUBMED, REDDIT
+    }
+
+    public enum Purpose {
+        POST, VIDEO
     }
 }

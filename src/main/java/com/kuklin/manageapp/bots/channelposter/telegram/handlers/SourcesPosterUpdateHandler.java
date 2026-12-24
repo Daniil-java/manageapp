@@ -34,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
  * /src add rss URL [имя]     RSS/Atom-лента (перед добавлением проверяем, что парсится)
  * /src add pubmed ЗАПРОС     поисковый запрос PubMed
  * /src add reddit ИМЯ        сабреддит
+ * /src add video URL [имя]   RSS/Atom-лента с историями для роликов (в посты не попадает)
  * /src on|off|del ID         включить, выключить, удалить
  * /src run                   собрать, отфильтровать и подготовить посты прямо сейчас
  * /src report                утренний отчёт сейчас
@@ -49,9 +50,12 @@ public class SourcesPosterUpdateHandler implements ChannelPosterUpdateHandler {
             /src add rss <i>ссылка на ленту</i> [имя]
             /src add pubmed <i>поисковый запрос PubMed</i>
             /src add reddit <i>сабреддит</i>
+            /src add video <i>ссылка на ленту</i> [имя] — истории для роликов
             /src on <i>id</i> · /src off <i>id</i> · /src del <i>id</i>
             /src run — собрать и подготовить посты сейчас
             /src report — отчёт о канале""";
+
+    private static final int FIRST_ARCHIVE_PAGE = 2;
 
     private final ChannelPosterTelegramBot bot;
     private final ChannelPosterBotKeyComponent keys;
@@ -102,8 +106,11 @@ public class SourcesPosterUpdateHandler implements ChannelPosterUpdateHandler {
             String state = !Boolean.TRUE.equals(s.getActive()) ? "⏸"
                     : (s.getFailCount() != null && s.getFailCount() > 0) ? "⚠️" : "✅";
 
-            sb.append(state).append(" <b>#").append(s.getId()).append("</b> ").append(escape(s.getName()))
-                    .append(" <i>").append(s.getType()).append("</i> — ").append(total).append(" / ").append(approved);
+            boolean video = s.getPurpose() == ContentSource.Purpose.VIDEO;
+            sb.append(state).append(video ? "🎬" : "").append(" <b>#").append(s.getId()).append("</b> ").append(escape(s.getName()))
+                    .append(" <i>").append(s.getType()).append("</i>");
+            // материалы для роликов живут в своей таблице — их видно в /video
+            sb.append(video ? " — для роликов" : " — " + total + " / " + approved);
             if (s.getFailCount() != null && s.getFailCount() > 0) {
                 sb.append("\n      ").append(escape(s.getLastError()));
             }
@@ -130,7 +137,7 @@ public class SourcesPosterUpdateHandler implements ChannelPosterUpdateHandler {
         String name;
         int maxItems;
         switch (typeRaw) {
-            case "rss" -> {
+            case "rss", "video" -> {
                 type = ContentSource.SourceType.RSS;
                 String[] urlAndName = rest.split("\\s+", 2);
                 address = urlAndName[0];
@@ -154,7 +161,7 @@ public class SourcesPosterUpdateHandler implements ChannelPosterUpdateHandler {
                 maxItems = 15;
             }
             default -> {
-                bot.sendReturnedMessage(chatId, "Тип источника: rss, pubmed или reddit.");
+                bot.sendReturnedMessage(chatId, "Тип источника: rss, pubmed, reddit или video.");
                 return;
             }
         }
@@ -180,11 +187,24 @@ public class SourcesPosterUpdateHandler implements ChannelPosterUpdateHandler {
             return;
         }
 
-        ContentSource saved = sourceService.create(type, name, address, maxItems);
+        ContentSource saved = sourceService.create(type, name, address, maxItems,
+                typeRaw.equals("video") ? ContentSource.Purpose.VIDEO : ContentSource.Purpose.POST);
+        boolean archive = typeRaw.equals("video") && hasArchive(saved, items);
+        if (archive) sourceService.setArchivePage(saved, FIRST_ARCHIVE_PAGE);
         StringBuilder sb = new StringBuilder("✅ Добавлен #").append(saved.getId()).append(' ').append(escape(name))
-                .append("\nСейчас там ").append(items.size()).append(" материалов");
+                .append("\nСейчас там ").append(items.size()).append(" материалов")
+                .append(archive ? ", есть архив — буду читать по странице в день" : "");
         items.stream().limit(3).forEach(i -> sb.append("\n• ").append(escape(TextUtils.truncate(i.getTitle(), 100))));
         bot.sendReturnedMessage(chatId, sb.toString());
+    }
+
+    // у историй для роликов ценнее архив, чем свежее
+    private boolean hasArchive(ContentSource source, List<FetchedItem> firstPage) {
+        try {
+            return !fetchService.fetchArchivePage(source, FIRST_ARCHIVE_PAGE, firstPage).isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void toggle(Long chatId, String[] parts, boolean active) {
