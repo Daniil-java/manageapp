@@ -23,7 +23,7 @@ class VideoScriptServiceTest {
     private final ArticleTextExtractor extractor = mock(ArticleTextExtractor.class);
     private final VideoProperties properties = new VideoProperties();
     private final VideoScriptService service =
-            new VideoScriptService(projectService, aiClient, extractor, properties, TestJson.MAPPER);
+            new VideoScriptService(projectService, aiClient, new VideoSourceText(extractor), properties, TestJson.MAPPER);
 
     private final VideoProject project = new VideoProject()
             .setId(7L).setTitle("New Coke").setUrl("https://e.org/coke").setStatus(Status.PICKED);
@@ -44,6 +44,33 @@ class VideoScriptServiceTest {
         editScript.accept(script);
         when(aiClient.fetchCreativeJson(any(), eq("video script"))).thenReturn(script);
         when(aiClient.fetchCreativeJson(any(), eq("video pack"))).thenReturn(full);
+        when(aiClient.fetchJson(any(), eq("video story"))).thenReturn(TestJson.MAPPER.readTree(
+                "{\"facts\":[{\"fact\":\"правда\",\"quote\":\"Текст, статьи!\"},{\"fact\":\"выдумка\",\"quote\":\"такого нет\"}]}"));
+        when(aiClient.fetchJson(any(), eq("video script edit"))).thenReturn(TestJson.MAPPER.readTree("{\"problems\":[]}"));
+    }
+
+    @Test
+    void inventedFactsDoNotReachScript() throws Exception {
+        when(extractor.extract("https://e.org/coke")).thenReturn("Вот текст статьи целиком");
+        answerWith(script -> { });
+
+        service.writeDraft(7L);
+
+        verify(aiClient).fetchCreativeJson(argThat(p -> p.contains("правда") && !p.contains("выдумка")), eq("video script"));
+        assertThat(projectService.parseCardOrNull(project.getDraft()).doubts()).contains("Нет в источнике: выдумка");
+    }
+
+    @Test
+    void editorReplacesScenes() throws Exception {
+        answerWith(script -> { });
+        when(aiClient.fetchJson(any(), eq("video script edit"))).thenReturn(TestJson.MAPPER.readTree(
+                "{\"scenes\":[{\"visual\":\"v\",\"ru\":\"Лучше.\",\"en\":\"Better.\"}],\"doubts\":[\"спорно\"]}"));
+
+        service.writeDraft(7L);
+
+        VideoCard card = projectService.parseCardOrNull(project.getDraft());
+        assertThat(card.buildRuText()).isEqualTo("Лучше.");
+        assertThat(card.doubts()).contains("спорно");
     }
 
     @Test
@@ -87,7 +114,7 @@ class VideoScriptServiceTest {
 
         assertThat(project.getStatus()).isEqualTo(Status.DRAFT);
         assertThat(projectService.parseCardOrNull(project.getDraft()).doubts()).anyMatch(d -> d.contains("слишком длинный"));
-        verify(aiClient, times(1)).fetchCreativeJson(any(), eq("video script fix"));
+        verify(aiClient, times(2)).fetchCreativeJson(contains("Сцена 1: сейчас 200"), eq("video script fix"));
     }
 
     @Test
@@ -124,6 +151,7 @@ class VideoScriptServiceTest {
         assertThat(projectService.parseCardOrNull(project.getDraft()).doubts()).containsExactly("год <1985>");
         verify(aiClient, never()).fetchCreativeJson(any(), eq("video script"));
         verifyNoInteractions(extractor);
+        verify(aiClient, never()).fetchJson(any(), any());
     }
 
     @Test

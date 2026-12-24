@@ -43,7 +43,8 @@ public class VideoController {
                           Instant updated) {
     }
 
-    public record Link(String platform, String lang, String account, String url) {
+    /** Просмотры и лайки только в ответах: присылает их Пульт через /video/desk/stats. */
+    public record Link(String platform, String lang, String account, String url, Long views, Long likes) {
         boolean isComplete() {
             return isFilled(platform, 20) && isFilled(lang, 5) && isFilled(account, 200)
                     && isFilled(url, 1000) && url.startsWith("https://");
@@ -135,7 +136,7 @@ public class VideoController {
 
     private Details buildDetails(VideoProject p) {
         List<Link> links = projectService.getLinks(p.getId()).stream()
-                .map(l -> new Link(l.getPlatform(), l.getLang(), l.getAccount(), l.getUrl()))
+                .map(l -> new Link(l.getPlatform(), l.getLang(), l.getAccount(), l.getUrl(), l.getViews(), l.getLikes()))
                 .toList();
         return new Details(p.getId(), p.getStatus(), p.getDisplayTitle(), p.getPitch(), p.getUrl(), p.getSourceName(),
                 p.getContent(), p.isOwnScript(), p.getNote(), projectService.parseCardOrNull(p.getDraft()),

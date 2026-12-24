@@ -52,8 +52,9 @@ public class VideoPipeline {
             try {
                 int added = topicService.collect();
                 int candidates = topicService.rate();
+                int dropped = topicService.checkTexts();
                 int sent = suggest();
-                log.info("Video topics: {} found, {} candidates, {} sent", added, candidates, sent);
+                log.info("Video topics: {} found, {} candidates, {} dropped by full text, {} sent", added, candidates, dropped, sent);
             } finally {
                 topicsRunning.set(false);
             }

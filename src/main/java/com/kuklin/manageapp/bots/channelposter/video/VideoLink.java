@@ -25,6 +25,12 @@ public class VideoLink {
     private String account;
     private String url;
 
+    // присылает Пульт; null — ещё не присылал
+    private Long views;
+    private Long likes;
+    private Long comments;
+    private Instant statsAt;
+
     @CreationTimestamp
     private Instant created;
 }

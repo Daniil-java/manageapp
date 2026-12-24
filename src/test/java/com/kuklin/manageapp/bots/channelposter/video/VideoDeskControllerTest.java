@@ -34,13 +34,14 @@ class VideoDeskControllerTest {
     private static final Instant CHANGED = Instant.parse("2026-12-24T10:00:00.123456Z");
 
     private final VideoProjectRepository repository = mock(VideoProjectRepository.class);
+    private final VideoLinkRepository linkRepository = mock(VideoLinkRepository.class);
     private final VideoApiTokenRepository tokenRepository = mock(VideoApiTokenRepository.class);
     private final ContentSourceService sourceService = mock(ContentSourceService.class);
     private final VideoRuleService ruleService = mock(VideoRuleService.class);
     private final VideoPipeline pipeline = mock(VideoPipeline.class);
     private final VideoProperties properties = new VideoProperties();
     private final VideoProjectService projectService =
-            new VideoProjectService(repository, mock(VideoLinkRepository.class), TestJson.MAPPER);
+            new VideoProjectService(repository, linkRepository, TestJson.MAPPER);
     private final VideoProject project = new VideoProject().setId(7L).setTitle("New Coke").setUpdated(CHANGED);
     private String owner;
     private String claude;
@@ -183,5 +184,21 @@ class VideoDeskControllerTest {
                 .andExpect(status().isNotFound());
         verify(sourceService, never()).setActive(any(), anyBoolean());
         verify(sourceService).findById(anyLong());
+    }
+
+    @Test
+    void statsAreSavedOnLinkOnly() throws Exception {
+        VideoLink link = new VideoLink().setProjectId(7L).setUrl("https://youtu.be/1");
+        when(linkRepository.findAllByUrl("https://youtu.be/1")).thenReturn(List.of(link));
+
+        mvc.perform(put("/video/desk/stats").header(VideoController.TOKEN_HEADER, owner).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"url\":\"https://youtu.be/1\",\"views\":120,\"likes\":7,\"comments\":0}")).andExpect(status().isNoContent());
+        mvc.perform(put("/video/desk/stats").header(VideoController.TOKEN_HEADER, owner).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"url\":\"https://youtu.be/2\",\"views\":1}")).andExpect(status().isNotFound());
+        mvc.perform(put("/video/desk/stats").header(VideoController.TOKEN_HEADER, claude).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"url\":\"https://youtu.be/1\",\"views\":1}")).andExpect(status().isForbidden());
+
+        assertThat(link.getViews()).isEqualTo(120);
+        verify(repository, never()).save(any());
     }
 }

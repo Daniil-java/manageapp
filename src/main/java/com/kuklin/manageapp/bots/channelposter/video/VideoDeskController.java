@@ -40,11 +40,15 @@ public class VideoDeskController {
 
     public record Item(Long id, Status status, String title, String pitch, String reason, Integer score,
                        Boolean inFocus, Long sourceId, String sourceName, String url, Instant suggestAfter,
-                       String note, String lastError, Instant updated) {
+                       String note, String lastError, Instant updated, Long views) {
         static Item of(VideoProject p) {
+            return of(p, null);
+        }
+
+        static Item of(VideoProject p, Long views) {
             return new Item(p.getId(), p.getStatus(), p.getDisplayTitle(), p.getPitch(), p.getReason(), p.getScore(),
                     p.getInFocus(), p.getSourceId(), p.getSourceName(), p.getUrl(), p.getSuggestAfter(),
-                    p.getNote(), p.getLastError(), p.getUpdated());
+                    p.getNote(), p.getLastError(), p.getUpdated(), views);
         }
     }
 
@@ -58,6 +62,12 @@ public class VideoDeskController {
     }
 
     public record CardRequest(Instant updated, VideoCard card) {
+    }
+
+    public record StatsRequest(String url, Long views, Long likes, Long comments) {
+        boolean isComplete() {
+            return url != null && !url.isBlank() && views != null && views >= 0;
+        }
     }
 
     public record ActiveRequest(boolean active) {
@@ -107,8 +117,18 @@ public class VideoDeskController {
     public List<Item> getBoard() {
         List<VideoProject> all = new ArrayList<>(projectService.getLatest(BANK, BANK_LIMIT));
         all.addAll(projectService.getLatest(WORK, WORK_LIMIT));
-        all.addAll(projectService.getLatest(EnumSet.of(Status.PUBLISHED), PUBLISHED_LIMIT));
-        return all.stream().map(Item::of).toList();
+        List<VideoProject> published = projectService.getLatest(EnumSet.of(Status.PUBLISHED), PUBLISHED_LIMIT);
+        all.addAll(published);
+        Map<Long, Long> views = projectService.getViews(published.stream().map(VideoProject::getId).toList());
+        return all.stream().map(p -> Item.of(p, views.get(p.getId()))).toList();
+    }
+
+    /** Просмотры ролика по его ссылке. По ним ИИ видит, какие темы заходят. */
+    @PutMapping("/stats")
+    public ResponseEntity<?> saveStats(@RequestBody StatsRequest request) {
+        if (!request.isComplete()) return buildBad("нужны url и views");
+        return projectService.saveStats(request.url(), request.views(), request.likes(), request.comments())
+                ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 
     /** Отказы автора и то, что отсеял ИИ: можно вернуть. */

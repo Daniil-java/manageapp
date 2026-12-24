@@ -31,11 +31,13 @@ public interface VideoProjectRepository extends JpaRepository<VideoProject, Long
 
     @Query("""
             SELECT p FROM VideoProject p
-            WHERE p.status = :status AND (p.suggestAfter IS NULL OR p.suggestAfter <= :now)
+            WHERE p.status = :status AND p.textChecked = true AND (p.suggestAfter IS NULL OR p.suggestAfter <= :now)
             ORDER BY p.score DESC, p.id DESC
             """)
     List<VideoProject> findBestToSuggest(@Param("status") VideoProject.Status status,
                                          @Param("now") Instant now, Pageable pageable);
+
+    List<VideoProject> findAllByStatusAndTextCheckedFalseOrderByScoreDescIdDesc(VideoProject.Status status, Pageable pageable);
 
     @Modifying
     @Query("UPDATE VideoProject p SET p.status = :to WHERE p.status = :from")

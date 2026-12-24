@@ -32,6 +32,10 @@ public class VideoTopicService {
     private static final int SUMMARY_CHARS = 400;
     private static final int KNOWN_IDEAS = 200;
     private static final int TASTE_TITLES = 30;
+    // по запросу на тему; остальное дочитаем в следующий запуск
+    private static final int TEXTS_PER_RUN = 40;
+    // по одному-двум роликам о вкусе зрителей судить рано
+    private static final int MIN_RESULTS = 3;
 
     // примеры из IDEAS_PROMPT: ИИ предлагает их снова, даже когда это запрещено словами
     private static final Set<String> EXAMPLE_ARTICLES = Set.of(
@@ -87,6 +91,9 @@ public class VideoTopicService {
             Темы, которые автор уже взял — такие нравятся:
             %s
 
+            Просмотры вышедших роликов. Сильный разрыв подсказывает, что нравится зрителям; небольшой — случайность:
+            %s
+
             Темы, от которых автор отказался — похожие оценивай ниже:
             %s
 
@@ -101,12 +108,30 @@ public class VideoTopicService {
             %s
             """;
 
+    private static final String TEXT_PROMPT = """
+            Ты — редактор канала весёлых коротких мультфильмов. По анонсу история понравилась. Прочитай полный текст и реши окончательно.
+
+            grim: true — если из этой истории нельзя честно сделать лёгкий мультик: герой плохо кончил (самоубийство, убийство, казнь, ранняя смерть), в центре рабство, насилие, война, болезнь или гибель людей. Даже если анонс это скрыл. Герой просто умер в старости или трудности были, но кончилось хорошо — false.
+            score 0–10 — выйдет ли мультик на минуту: виден один человек и его цель, есть препятствие, поворот из-за конкретной детали и финал, который хочется пересказать. Если всё это есть и подтверждено текстом — 8–10. Текст — обзор, список или интервью без сюжета — не выше 5.
+            pitch — 2–3 предложения по-русски: герой, что пошло не так, чем кончилось. Только по тексту.
+            reason — до 12 слов по-русски. Для grim — что именно мрачное.
+
+            ФОРМАТ ОТВЕТА — строго JSON-объект:
+            {"grim": false, "score": 8, "reason": "", "pitch": ""}
+
+            Тема: %s
+
+            Текст:
+            %s
+            """;
+
     private final ContentSourceService sourceService;
     private final SourceFetchService fetchService;
     private final VideoProjectService projectService;
     private final VideoAiClient aiClient;
     private final WikipediaClient wikipediaClient;
     private final VideoRuleService ruleService;
+    private final VideoSourceText sourceText;
     private final VideoProperties properties;
 
     /** Собирает истории из лент и идей ИИ. Сломавшийся источник остальным не мешает. */
@@ -208,13 +233,63 @@ public class VideoTopicService {
         return candidates;
     }
 
+    /**
+     * Перечитывает лучшие темы целиком, пока автор их не увидел.
+     *
+     * @return сколько отсеяно
+     */
+    public int checkTexts() {
+        int dropped = 0;
+        for (VideoProject item : projectService.getUnchecked(TEXTS_PER_RUN)) {
+            try {
+                if (checkText(item)) dropped++;
+            } catch (Exception e) {
+                // тема останется непрочитанной — попробуем в следующий запуск
+                log.warn("Video #{} text check failed: {}", item.getId(), SourceHttpClient.describe(e));
+            }
+        }
+        return dropped;
+    }
+
+    private boolean checkText(VideoProject item) throws Exception {
+        String text = sourceText.getTextOrNull(item);
+        JsonNode verdict = text == null ? null
+                : aiClient.fetchJson(TEXT_PROMPT.formatted(item.getDisplayTitle(), text), "video topic text");
+        if (verdict != null && !verdict.path("score").isNumber()) {
+            throw new IllegalArgumentException("в ответе ИИ нет оценки");
+        }
+        boolean grim = verdict != null && verdict.path("grim").asBoolean(false);
+        int score = verdict == null ? item.getScore() : Math.max(0, Math.min(10, verdict.path("score").asInt()));
+        boolean bad = grim || score < properties.getMinScore();
+        projectService.change(item.getId(), EnumSet.of(Status.CANDIDATE), project -> {
+            project.setTextChecked(true);
+            if (verdict == null) return;
+            String reason = TextUtils.truncate(verdict.path("reason").asText(""), 300);
+            String pitch = TextUtils.truncate(verdict.path("pitch").asText(""), 1000);
+            project.setContent(text).setScore(score).setReason(grim ? "мрачная история: " + reason : reason);
+            if (!pitch.isBlank()) project.setPitch(pitch);
+            if (bad) project.setStatus(Status.REJECTED);
+        });
+        return bad;
+    }
+
+    private String buildResults() {
+        List<VideoProject> published = projectService.getLatest(EnumSet.of(Status.PUBLISHED), TASTE_TITLES);
+        Map<Long, Long> views = projectService.getViews(published.stream().map(VideoProject::getId).toList());
+        if (views.size() < MIN_RESULTS) return "(пока мало данных)";
+        return published.stream().filter(p -> views.containsKey(p.getId()))
+                .sorted(Comparator.comparing((VideoProject p) -> views.get(p.getId())).reversed())
+                .map(p -> "- " + p.getDisplayTitle() + " — " + views.get(p.getId()))
+                .collect(Collectors.joining("\n"));
+    }
+
     private int rateBatch(List<VideoProject> items) throws Exception {
         List<String> seen = new ArrayList<>(getTitles(SEEN));
         seen.addAll(getTitles(LIKED));
         List<VideoRule> bans = ruleService.getBans();
         JsonNode root = aiClient.fetchJson(RATE_PROMPT.formatted(
                 buildFocus(), buildBans(bans),
-                buildList(getTitles(LIKED)), buildList(getTitles(DISLIKED)), buildList(seen),
+                buildList(getTitles(LIKED)), buildResults(), buildList(getTitles(DISLIKED)), buildList(seen),
                 properties.getMinScore(), buildInput(items)), "video topics rating");
         if (!root.path("items").isArray()) {
             throw new IllegalArgumentException("в ответе ИИ нет списка items");

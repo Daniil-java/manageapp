@@ -63,6 +63,11 @@ class VideoProjectRepositoryTest extends PostgresRepositoryTest {
                 new VideoProject().setExternalId("b").setTitle("b").setStatus(Status.CANDIDATE).setScore(9),
                 new VideoProject().setExternalId("c").setTitle("c").setStatus(Status.CANDIDATE).setScore(10)
                         .setSuggestAfter(Instant.now().plus(Duration.ofDays(1)))));
+        // полный текст ещё не прочитан — показывать рано
+        assertThat(service.getBestToSuggest(5)).isEmpty();
+        assertThat(service.getUnchecked(5)).extracting(VideoProject::getTitle).containsExactly("c", "b", "a");
+        repository.findAll().forEach(p -> p.setTextChecked(true));
+        flush();
         assertThat(service.getBestToSuggest(5)).extracting(VideoProject::getTitle).containsExactly("b", "a");
     }
 
@@ -89,6 +94,14 @@ class VideoProjectRepositoryTest extends PostgresRepositoryTest {
         flush();
         assertThat(service.getLinks(id)).extracting(VideoLink::getUrl).containsExactly("https://2");
         assertThat(service.findById(id).orElseThrow().getStatus()).isEqualTo(Status.PUBLISHED);
+
+        assertThat(service.getViews(List.of(id))).isEmpty();
+        service.addLink(id, new VideoLink().setPlatform("youtube").setLang("en").setAccount("en").setUrl("https://3"));
+        assertThat(service.saveStats("https://2", 100L, 5L, 1L)).isTrue();
+        assertThat(service.saveStats("https://3", 20L, null, null)).isTrue();
+        assertThat(service.saveStats("https://1", 1L, 1L, 1L)).isFalse();
+        flush();
+        assertThat(service.getViews(List.of(id))).containsEntry(id, 120L);
     }
 
     @Test

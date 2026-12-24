@@ -95,12 +95,12 @@ class VideoControllerTest {
     void linkPublishesReadyVideo() throws Exception {
         project.setStatus(Status.READY);
         mvc.perform(withBody(post("/video/projects/7/links"),
-                        new VideoController.Link("youtube", "ru", "Канал", "https://youtu.be/1")))
+                        new VideoController.Link("youtube", "ru", "Канал", "https://youtu.be/1", null, null)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PUBLISHED"));
         verify(linkRepository).save(any());
 
         mvc.perform(withBody(post("/video/projects/7/links"),
-                        new VideoController.Link("youtube", "ru", "Канал", "javascript:1")))
+                        new VideoController.Link("youtube", "ru", "Канал", "javascript:1", null, null)))
                 .andExpect(status().isBadRequest());
     }
 

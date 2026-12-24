@@ -43,6 +43,8 @@ public class VideoProject {
     // про главную тему канала (VideoRule FOCUS); null — ещё не оценили
     private Boolean inFocus;
     private Instant suggestAfter;
+    // оценку подтвердили по полному тексту, а не по анонсу
+    private boolean textChecked;
 
     // VideoCard строкой JSON, как в CalorieAiInsight
     @JdbcTypeCode(SqlTypes.JSON)

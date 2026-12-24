@@ -98,6 +98,11 @@ public class VideoProjectService {
         return repository.findBestToSuggest(Status.CANDIDATE, Instant.now(), PageRequest.of(0, limit));
     }
 
+    /** Темы, которые прошли оценку по анонсу, но полный текст ещё не читали. Лучшие первыми. */
+    public List<VideoProject> getUnchecked(int limit) {
+        return repository.findAllByStatusAndTextCheckedFalseOrderByScoreDescIdDesc(Status.CANDIDATE, PageRequest.of(0, limit));
+    }
+
     public List<String> getTitlesByExternalIdPrefix(String prefix, int limit) {
         return repository.findTitlesByExternalIdPrefix(prefix, PageRequest.of(0, limit));
     }
@@ -131,6 +136,29 @@ public class VideoProjectService {
 
     public List<VideoLink> getLinks(Long id) {
         return linkRepository.findAllByProjectIdOrderByIdAsc(id);
+    }
+
+    /**
+     * Сколько раз ролик посмотрели. Сам ролик не трогаем: открытая в Пульте карточка не должна устареть из-за цифр.
+     *
+     * @return false — такой ссылки нет
+     */
+    @Transactional
+    public boolean saveStats(String url, Long views, Long likes, Long comments) {
+        List<VideoLink> links = linkRepository.findAllByUrl(url);
+        links.forEach(link -> link.setViews(views).setLikes(likes).setComments(comments).setStatsAt(Instant.now()));
+        linkRepository.saveAll(links);
+        return !links.isEmpty();
+    }
+
+    /** Просмотры роликов на всех площадках вместе. Нет цифр — нет и записи. */
+    public Map<Long, Long> getViews(Collection<Long> projectIds) {
+        Map<Long, Long> views = new HashMap<>();
+        if (projectIds.isEmpty()) return views;
+        linkRepository.findAllByProjectIdIn(projectIds).stream()
+                .filter(link -> link.getViews() != null)
+                .forEach(link -> views.merge(link.getProjectId(), link.getViews(), Long::sum));
+        return views;
     }
 
     public VideoCard parseCardOrNull(String json) {

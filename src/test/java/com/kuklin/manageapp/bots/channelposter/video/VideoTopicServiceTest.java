@@ -27,9 +27,10 @@ class VideoTopicServiceTest {
     private final VideoAiClient aiClient = mock(VideoAiClient.class);
     private final WikipediaClient wikipedia = mock(WikipediaClient.class);
     private final VideoRuleService ruleService = mock(VideoRuleService.class);
+    private final VideoSourceText sourceText = mock(VideoSourceText.class);
     private final VideoProperties properties = new VideoProperties();
     private final VideoTopicService service = new VideoTopicService(
-            sourceService, fetchService, projectService, aiClient, wikipedia, ruleService, properties);
+            sourceService, fetchService, projectService, aiClient, wikipedia, ruleService, sourceText, properties);
 
     @BeforeEach
     void setUp() {
@@ -71,6 +72,54 @@ class VideoTopicServiceTest {
         rateAs(item, "{\"items\":[{\"id\":1,\"score\":9,\"ban\":5,\"focus\":false}]}");
         assertThat(item.getStatus()).isEqualTo(Status.CANDIDATE);
         assertThat(item.getInFocus()).isFalse();
+    }
+
+    private VideoProject checkAs(String text, String verdict) throws Exception {
+        VideoProject item = buildNew(1).setStatus(Status.CANDIDATE).setScore(9).setPitch("анонс");
+        when(projectService.getUnchecked(anyInt())).thenReturn(List.of(item));
+        when(projectService.change(any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<VideoProject>>getArgument(2).accept(item);
+            return Optional.of(item);
+        });
+        when(sourceText.getTextOrNull(item)).thenReturn(text);
+        when(aiClient.fetchJson(any(), any())).thenReturn(TestJson.MAPPER.readTree(verdict));
+        service.checkTexts();
+        return item;
+    }
+
+    @Test
+    void grimStoryIsDroppedByFullText() throws Exception {
+        VideoProject item = checkAs("текст", "{\"grim\":true,\"score\":9,\"reason\":\"самоубийство\"}");
+        assertThat(item.getStatus()).isEqualTo(Status.REJECTED);
+        assertThat(item.getReason()).isEqualTo("мрачная история: самоубийство");
+    }
+
+    @Test
+    void goodStoryKeepsTextAndGetsHonestPitch() throws Exception {
+        VideoProject item = checkAs("полный текст", "{\"grim\":false,\"score\":8,\"pitch\":\"как было\"}");
+        assertThat(item.getStatus()).isEqualTo(Status.CANDIDATE);
+        assertThat(item.isTextChecked()).isTrue();
+        assertThat(item.getContent()).isEqualTo("полный текст");
+        assertThat(item.getPitch()).isEqualTo("как было");
+    }
+
+    // ИИ ответил не то — тему не показываем и не теряем
+    @Test
+    void brokenVerdictLeavesTopicUnchecked() throws Exception {
+        VideoProject item = checkAs("текст", "{}");
+        assertThat(item.isTextChecked()).isFalse();
+        assertThat(item.getStatus()).isEqualTo(Status.CANDIDATE);
+    }
+
+    @Test
+    void viewsReachRatingWhenThereAreEnough() throws Exception {
+        List<VideoProject> published = List.of(buildNew(5), buildNew(6), buildNew(7));
+        when(projectService.getLatest(eq(java.util.EnumSet.of(Status.PUBLISHED)), anyInt())).thenReturn(published);
+        when(projectService.getViews(any())).thenReturn(java.util.Map.of(5L, 10L, 6L, 900L, 7L, 50L));
+        rateAs(buildNew(1), "{\"items\":[]}");
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(aiClient).fetchJson(prompt.capture(), any());
+        assertThat(prompt.getValue()).contains("- Title 6 — 900\n- Title 7 — 50\n- Title 5 — 10");
     }
 
     @Test
