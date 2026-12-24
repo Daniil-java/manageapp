@@ -1,0 +1,6 @@
+## 0.0.1 (11.12.2026)
+[et-132] — Букингбот: время для записи по правилам выбранного объекта и по московскому времени
+* Слоты времени строятся только по правилам выбранного объекта (AvailabilityService.findWorkingRulesForDate). Раньше BookingTimeUpdateHandler брал правила всех объектов на эту дату/день недели — у массажа 12–18 показывались слоты бани 10–22, календарь и выбор времени расходились. Выходные правила (working = false) в слоты не попадают; нет рабочих правил — «На этот день свободного времени нет». Удалены findAllBySpecificDate / findAllByDayOfWeek.
+* «Сегодня» и «сейчас» — по Europe/Moscow (BookingClock), а не по UTC сервера Railway: календарь (TelegramKeyboard.getDefaultCalendarBeforeToday получает today параметром), отсечение прошедших слотов сегодня (BookingService.getAvailableSlots), завершение прошедших броней (BookingStatusScheduleProcessor). Раньше в 10:00 МСК предлагались 8:00 и 9:00, а с 00:00 до 03:00 МСК можно было выбрать вчерашний день.
+* Генерация слотов (BookingService.buildSlots) не зацикливается при конце дня 23:59: LocalTime переходил через полночь, цикл не кончался (OutOfMemoryError). Порог «сейчас + шаг» после полуночи — сегодня слотов нет.
+* Тесты: AvailabilityServiceTest (исключение важнее дня недели, выходной), BookingServiceSlotsTest (МСК вместо UTC, полночь, 23:59).
