@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -19,6 +20,8 @@ public class UtmService {
 
     public static final String CHANNEL_POST_CODE_PREFIX = "zch";
     public static final String REFERRAL_CODE_PREFIX = "ref";
+    /** Коды роликов создаёт Пульт, см. isVideoCode. */
+    public static final String VIDEO_CODE_PREFIX = "v";
     /** Свой код ссылки из админской формы. Калькулятор лендинга дописывает его к p_..., а start Telegram — до 64 символов. */
     public static final int CODE_MIN_LENGTH = 3;
     public static final int CODE_MAX_LENGTH = 32;
@@ -170,19 +173,43 @@ public class UtmService {
         String description = utmDto.description() == null || utmDto.description().isBlank()
                 ? null
                 : utmDto.description();
-        int bonusDays = utmDto.bonusDays() == null
-                ? DEFAULT_PARTNER_BONUS_DAYS
-                : Math.max(0, Math.min(MAX_PARTNER_BONUS_DAYS, utmDto.bonusDays()));
         UtmLink utmLink = new UtmLink()
                 .setOwnerType(getOwnerType(utmDto.ownerType()))
                 .setTittle(utmDto.tittle())
                 .setSourceUrl(utmDto.sourceUrl())
                 .setDescription(description)
                 .setCreatorId(creatorId)
-                .setBonusDays(bonusDays)
+                .setBonusDays(getBonusDays(utmDto.bonusDays()))
                 .setCode(code != null ? code : "partner_" + UUID.randomUUID().toString().substring(0, 8));
 
         return utmLinkRepository.save(utmLink);
+    }
+
+    /**
+     * Ссылка из программы (Пульт, scenario.mjs). Код уже проверен. Повторный запрос с тем же названием отдаёт
+     * прежнюю ссылку, бонус у неё не меняется.
+     *
+     * @return пусто — код занят ссылкой с другим названием
+     */
+    public Optional<UtmLink> getOrCreateLink(String code, String title, UtmLink.OwnerType ownerType, Integer bonusDays) {
+        Optional<UtmLink> old = utmLinkRepository.findByCode(code);
+        if (old.isPresent()) {
+            return old.filter(link -> title.equals(link.getTittle()));
+        }
+        return Optional.of(utmLinkRepository.save(new UtmLink()
+                .setCode(code)
+                .setTittle(title)
+                .setOwnerType(ownerType)
+                .setBonusDays(getBonusDays(bonusDays))));
+    }
+
+    /** Код ролика из Пульта: v<номер папки>_<площадка>_<язык>, например v28_yt_ru. */
+    public static boolean isVideoCode(String code) {
+        return code.length() > 1 && code.startsWith(VIDEO_CODE_PREFIX) && Character.isDigit(code.charAt(1));
+    }
+
+    private static int getBonusDays(Integer days) {
+        return days == null ? DEFAULT_PARTNER_BONUS_DAYS : Math.max(0, Math.min(MAX_PARTNER_BONUS_DAYS, days));
     }
 
     private static UtmLink.OwnerType getOwnerType(String ownerType) {

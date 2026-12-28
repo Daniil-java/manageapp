@@ -144,6 +144,31 @@ class UtmReportServiceTest {
                 .contains("Оплатили: 1 (10%) · 150 ⭐");
     }
 
+    private void givenVideos() {
+        List<CodeClicksRow> clicks = List.of(clicks("v28_yt_ru", 4), clicks("v28_tg_ru", 9), clicks("v2_tg_ru", 1), clicks("vasya", 6));
+        List<SourceFunnelRow> funnels = List.of(funnel("v28_tg_ru", 3, 3, 2, 1, 0, 0), funnel(null, 5, 0, 0, 0, 0, 0));
+        when(repository.findClicks(any(), any())).thenReturn(clicks);
+        when(repository.findSourceFunnels(any(), any(), eq(3), eq(7))).thenReturn(funnels);
+    }
+
+    @Test
+    void videosAreOneRowInSummary() {
+        givenVideos();
+        assertThat(service.getSourceStats(Instant.EPOCH, Instant.now()))
+                .extracting(SourceStats::label).containsExactly("—", "v*", "vasya");
+    }
+
+    @Test
+    void videoReportShowsEachLink() {
+        givenVideos();
+        assertThat(service.buildCodeReport("v", 30)).contains("v28_yt_ru", "v28_tg_ru", "v2_tg_ru").doesNotContain("vasya", "—");
+        assertThat(service.buildCodeReport("v*", 30)).contains("v2_tg_ru");
+        assertThat(service.buildCodeReport("v2", 30)).contains("v2_tg_ru").doesNotContain("v28");
+        assertThat(service.buildCodeReport("v28_tg_ru", 30)).contains("Переходов: 9").contains("Новых: <b>3</b>");
+        assertThat(service.buildCodeReport("v99", 30)).contains("Ни переходов, ни новых");
+        assertThat(service.buildCodeReport("vasya", 30)).contains("Переходов: 6");
+    }
+
     @Test
     void unknownCodeReportsNoData() {
         assertThat(service.buildCodeReport("nobody", 30)).contains("Ни переходов, ни новых");

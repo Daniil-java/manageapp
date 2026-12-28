@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * Отчёт по источникам калорийного бота: откуда приходят новые пользователи, кто из них ведёт дневник и платит.
@@ -30,7 +31,7 @@ import java.util.Map;
  * <p>
  * Воронка — по когорте: пришедшие за период и что они сделали к сегодняшнему дню. Источник — первая UTM-ссылка
  * (utm_attributions); реферальные ссылки ref&lt;id&gt; собраны в одну строку «ref*», посты канала zch&lt;id&gt; — в «zch*»,
- * пришедшие без ссылки — «—».
+ * ролики v&lt;номер&gt;_... — в «v*», пришедшие без ссылки — «—».
  */
 @Service
 @RequiredArgsConstructor
@@ -41,6 +42,9 @@ public class UtmReportService {
     static final int TOP_REFERRERS = 5;
     static final String REFERRAL_GROUP = UtmService.REFERRAL_CODE_PREFIX + "*";
     static final String CHANNEL_POST_GROUP = UtmService.CHANNEL_POST_CODE_PREFIX + "*";
+    static final String VIDEO_GROUP = UtmService.VIDEO_CODE_PREFIX + "*";
+    /** Строк в разбивке по роликам: длиннее сообщение Telegram не примет. */
+    static final int MAX_VIDEO_ROWS = 40;
     static final String NO_SOURCE = "—";
     private static final int LABEL_WIDTH = 14;
     private static final DateTimeFormatter DAY_FORMAT = DateTimeFormatter.ofPattern("dd.MM");
@@ -101,8 +105,9 @@ public class UtmReportService {
                     .append("3дн — блюда в ").append(referralRewardService.getActivationDays())
                     .append(" разных дня за первые ").append(referralRewardService.getActivationWindowDays())
                     .append(" дней. ").append(REFERRAL_GROUP).append(" — друзья, ").append(CHANNEL_POST_GROUP)
-                    .append(" — посты канала, ").append(NO_SOURCE).append(" — без ссылки.\n")
-                    .append("Подробно: /utmstats код [дни]\n");
+                    .append(" — посты канала, ").append(VIDEO_GROUP)
+                    .append(" — ролики, ").append(NO_SOURCE).append(" — без ссылки.\n")
+                    .append("Подробно: /utmstats код [дни], по роликам: /utmstats v [дни]\n");
         }
 
         sb.append('\n').append(buildReminderSection(reminderService.getStats(from, to)));
@@ -132,13 +137,20 @@ public class UtmReportService {
 
     /**
      * Воронка одного источника за последние days дней. code — код ссылки, «ref» / «zch» (с «*» или без) — вся группа.
+     * «v» — разбивка по всем роликам, «v28» — по ссылкам ролика 28.
      */
     @Transactional(readOnly = true)
     public String buildCodeReport(String code, int days) {
         Instant to = Instant.now();
         Instant from = to.minus(Duration.ofDays(days));
-        String label = getLabelForQuery(code);
-        SourceStats stats = getSourceStats(from, to).stream()
+        String query = normalizeQuery(code);
+        if (isVideoGroupQuery(query)) {
+            return buildVideoReport(query, days, from, to);
+        }
+        // Один ролик на одной площадке показываем отдельно, остальное — строкой общей таблицы
+        boolean video = UtmService.isVideoCode(query);
+        String label = video ? query : getGroupLabel(query);
+        SourceStats stats = getSourceStats(from, to, video ? UtmReportService::getCodeLabel : UtmReportService::getGroupLabel).stream()
                 .filter(s -> s.label().equals(label))
                 .findFirst()
                 .orElse(null);
@@ -157,6 +169,22 @@ public class UtmReportService {
                 + "Оплатили: " + stats.paid() + " (" + getPercent(stats.paid(), base) + ") · " + stats.stars() + " ⭐";
     }
 
+    /** Каждая ссылка роликов отдельной строкой и итог. query — «v» или «v28». */
+    private String buildVideoReport(String query, int days, Instant from, Instant to) {
+        boolean all = query.equals(UtmService.VIDEO_CODE_PREFIX);
+        List<SourceStats> videos = getSourceStats(from, to, UtmReportService::getCodeLabel).stream()
+                .filter(s -> UtmService.isVideoCode(s.label()))
+                .filter(s -> all || s.label().equals(query) || s.label().startsWith(query + "_"))
+                .toList();
+        String title = "🎬 <b>" + (all ? "Ролики" : "Ролик " + query) + "</b> за " + days + " дн.\n";
+        if (videos.isEmpty()) {
+            return title + "Ни переходов, ни новых за период.";
+        }
+        List<SourceStats> shown = videos.subList(0, Math.min(MAX_VIDEO_ROWS, videos.size()));
+        String rest = videos.size() > shown.size() ? "\nПоказаны первые " + shown.size() + " из " + videos.size() : "";
+        return title + "<pre>" + buildTable(shown, getTotal(videos)) + "</pre>" + rest;
+    }
+
     /** Строка для вечернего отчёта метрик: новые за день по источникам и оплаты дня. */
     @Transactional(readOnly = true)
     public String buildDailyLine(LocalDate day, ZoneId zone) {
@@ -170,18 +198,22 @@ public class UtmReportService {
                 + ") · оплат " + payments.getPayments() + " · " + payments.getStars() + " ⭐";
     }
 
-    /** Источники за [from, to): ref* и zch* собраны в группы, сортировка — по новым, затем по переходам. */
+    /** Источники за [from, to): ref*, zch* и v* собраны в группы, сортировка — по новым, затем по переходам. */
     List<SourceStats> getSourceStats(Instant from, Instant to) {
+        return getSourceStats(from, to, UtmReportService::getGroupLabel);
+    }
+
+    private List<SourceStats> getSourceStats(Instant from, Instant to, UnaryOperator<String> labels) {
         Map<String, SourceStats> byLabel = new LinkedHashMap<>();
         int activeDays = referralRewardService.getActivationDays();
         int windowDays = referralRewardService.getActivationWindowDays();
         for (SourceFunnelRow row : utmReportRepository.findSourceFunnels(from, to, activeDays, windowDays)) {
-            String label = getGroupLabel(row.getCode());
+            String label = labels.apply(row.getCode());
             byLabel.merge(label, new SourceStats(label, 0, row.getNewUsers(), row.getLanguageChosen(),
                     row.getFirstDish(), row.getActive(), row.getPaid(), row.getStars()), SourceStats::plus);
         }
         for (UtmReportRepository.CodeClicksRow row : utmReportRepository.findClicks(from, to)) {
-            String label = getGroupLabel(row.getCode());
+            String label = labels.apply(row.getCode());
             byLabel.merge(label, new SourceStats(label, row.getClicks(), 0, 0, 0, 0, 0, 0), SourceStats::plus);
         }
         List<SourceStats> sources = new ArrayList<>(byLabel.values());
@@ -201,16 +233,29 @@ public class UtmReportService {
         if (code.startsWith(UtmService.CHANNEL_POST_CODE_PREFIX)) {
             return CHANNEL_POST_GROUP;
         }
-        return code;
+        return UtmService.isVideoCode(code) ? VIDEO_GROUP : code;
+    }
+
+    private static String getCodeLabel(String code) {
+        return code == null ? NO_SOURCE : code;
+    }
+
+    /** «v» — все ролики, «v28» — все ссылки ролика 28. */
+    private static boolean isVideoGroupQuery(String query) {
+        return query.equals(UtmService.VIDEO_CODE_PREFIX) || (UtmService.isVideoCode(query) && query.indexOf('_') < 0);
     }
 
     /** Код из команды → строка таблицы: «ref», «ref*», «ref123» — группа друзей; так же «zch». */
     static String getLabelForQuery(String code) {
+        return getGroupLabel(normalizeQuery(code));
+    }
+
+    private static String normalizeQuery(String code) {
         String normalized = code.trim().toLowerCase();
         if (normalized.endsWith("*")) {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
-        return getGroupLabel(normalized);
+        return normalized;
     }
 
     private static SourceStats getTotal(List<SourceStats> sources) {

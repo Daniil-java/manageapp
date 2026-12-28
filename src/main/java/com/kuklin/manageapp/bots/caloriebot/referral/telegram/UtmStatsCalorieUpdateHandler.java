@@ -20,7 +20,8 @@ import java.util.Set;
  * <ul>
  *     <li>/utmstats — сводка за 30 дней;</li>
  *     <li>/utmstats 7 — сводка за 7 дней;</li>
- *     <li>/utmstats blogger_oleg [дни] — воронка одного источника; ref и zch — вся группа друзей / постов канала.</li>
+ *     <li>/utmstats blogger_oleg [дни] — воронка одного источника; ref и zch — вся группа друзей / постов канала;</li>
+ *     <li>/utmstats v [дни] — каждый ролик отдельной строкой, /utmstats v28 — ссылки ролика 28.</li>
  * </ul>
  */
 @Component
