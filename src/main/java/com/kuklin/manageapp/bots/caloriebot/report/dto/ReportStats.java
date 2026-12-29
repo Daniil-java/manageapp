@@ -11,10 +11,11 @@ import java.util.List;
  * null в полях — данных не хватило, блок в отчёте не показываем.
  *
  * @param days            все дни периода по порядку, в том числе без записей
- * @param avgCalories     средние калории за дни с записями
+ * @param avgCalories     средние калории за дни с записями; «День без еды» — запись на 0 ккал
  * @param prevAvgCalories то же за предыдущий такой же период
  * @param inCorridorDays  дней в коридоре нормы ±10%
  * @param streakDays      дней с записями подряд к концу периода
+ * @param weekendAvgCalories среднее за выходные; null — выходных записано слишком мало для вывода
  * @param weekendShare    какую долю дефицита будней съедает «лишнее» выходных (0.39 = 39%)
  * @param realTdee        реальный расход: средние калории − темп веса за день × 7 700
  * @param formulaTdee     расход по формуле Миффлина × активность
@@ -45,14 +46,39 @@ public record ReportStats(ReportKind kind,
                           Integer avgAiConfidence,
                           DayStat targetChange) {
 
+    /** Есть хоть один день с блюдами. Одни отметки «День без еды» — отчёт показывать не о чем. */
     public boolean hasFood() {
-        return loggedDays > 0;
+        return countFoodDays() > 0;
+    }
+
+    /** Дни с блюдами: loggedDays без отметок «День без еды». */
+    public int countFoodDays() {
+        return loggedDays - findFastingDays().size();
+    }
+
+    /** Дни, отмеченные «День без еды», — в средних это 0 ккал. */
+    public List<DayStat> findFastingDays() {
+        return days.stream().filter(DayStat::fasting).toList();
+    }
+
+    /** Дни, где записано подозрительно мало. Из средних не исключаются: человек мог и правда мало съесть. */
+    public List<DayStat> findLowDays() {
+        return days.stream().filter(DayStat::low).toList();
+    }
+
+    /** Средние калории, если бы дней findLowDays не было; null — других дней с записями нет. */
+    public Integer getAvgCaloriesWithoutLowDaysOrNull() {
+        List<DayStat> rest = days.stream().filter(d -> d.logged() && !d.low()).toList();
+        if (rest.isEmpty()) return null;
+        return (int) Math.round(rest.stream().mapToInt(DayStat::calories).average().orElse(0));
     }
 
     /** Насколько день совпал с нормой калорий */
     public enum DayStatus {
         /** Записей нет */
         NONE,
+        /** Отмечен «День без еды»: 0 ккал, но не «недобор» */
+        FASTING,
         /** Меньше нормы больше чем на 10% */
         UNDER,
         /** В коридоре ±10% */
@@ -66,10 +92,11 @@ public record ReportStats(ReportKind kind,
     /**
      * Один день периода.
      *
-     * @param calories    null — записей еды нет
+     * @param calories    null — записей еды нет; 0 — в том числе отмеченный «День без еды»
      * @param target      норма калорий, действовавшая в этот день (null — нормы нет)
      * @param weight      взвешивание в этот день
      * @param trendWeight сглаженный вес (тренд без скачков воды); null — взвешиваний ещё не было
+     * @param low         записано меньше трети нормы, а день уже закончился
      */
     public record DayStat(LocalDate date,
                           boolean weekend,
@@ -81,7 +108,12 @@ public record ReportStats(ReportKind kind,
                           int carbs,
                           Integer waterMl,
                           BigDecimal weight,
-                          Double trendWeight) {
+                          Double trendWeight,
+                          boolean low) {
+        public boolean fasting() {
+            return status == DayStatus.FASTING;
+        }
+
         public boolean logged() {
             return calories != null;
         }

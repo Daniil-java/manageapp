@@ -42,9 +42,17 @@ class WeekTextsTest {
         weekTexts = new WeekTexts(new CalorieTexts(new I18nProperties(), settings), settings);
     }
 
+    /** Отмеченный день — 0 ккал в среднем, но не «день в норме». */
+    @Test
+    void fastingDayLowersAverageOnly() {
+        String text = weekTexts.buildWeekReportText(dishes, java.util.Set.of(java.time.LocalDate.of(2020, 1, 1)), profile, RU_USER);
+
+        assertThat(text).contains("🍃 <b>День без еды</b>", "<b>1 из 2 дн.</b>", "<b>1433 ккал/день</b>");
+    }
+
     @Test
     void russianWeekReport() {
-        String text = weekTexts.buildWeekReportText(dishes, profile, RU_USER);
+        String text = weekTexts.buildWeekReportText(dishes, java.util.Set.of(), profile, RU_USER);
 
         assertThat(text).startsWith("📊 <b>ЕЖЕНЕДЕЛЬНЫЙ ОТЧЕТ ПИТАНИЯ</b>\n");
         assertThat(text).contains(
@@ -57,10 +65,10 @@ class WeekTextsTest {
 
     @Test
     void englishWeekReportDeclinesDays() {
-        String text = weekTexts.buildWeekReportText(dishes, profile, EN_USER);
+        String text = weekTexts.buildWeekReportText(dishes, java.util.Set.of(), profile, EN_USER);
 
         assertThat(text).contains("✅ Calorie discipline: <b>1 of 2 days</b>", "🔥 2500 / 2000 kcal");
-        assertThat(weekTexts.buildWeekReportText(dishes.subList(0, 1), profile, EN_USER))
+        assertThat(weekTexts.buildWeekReportText(dishes.subList(0, 1), java.util.Set.of(), profile, EN_USER))
                 .contains("<b>1 of 1 day</b>");
         assertThat(text).doesNotContainPattern("[А-Яа-яЁё]");
     }

@@ -43,6 +43,9 @@ class TodayUpdateHandlerDaysTest {
     private static final String DAY_PREFIX = "📊СЕГОДНЯ d ";
     private static final String NO_ACTION = TelegramCalorieBotFacade.NO_ACTION_CALLBACK;
 
+    private final com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService fastingDayService =
+            mock(com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService.class);
+    private final DishService dishService = mock(DishService.class);
     private CalorieTelegramBot bot;
     private DishTexts dishTexts;
     private TodayUpdateHandler handler;
@@ -64,8 +67,8 @@ class TodayUpdateHandlerDaysTest {
         when(dishTexts.buildDayDiaryText(eq(USER_ID), any(), anyString())).thenReturn("day");
 
         bot = mock(CalorieTelegramBot.class);
-        handler = new TodayUpdateHandler(settings, bot, mock(DishService.class), analytics, dishTexts,
-                mock(DishKeyboards.class), texts, new CalorieMenuButtons(texts), mock(StreakTexts.class));
+        handler = new TodayUpdateHandler(settings, bot, dishService, analytics, dishTexts,
+                mock(DishKeyboards.class), texts, new CalorieMenuButtons(texts), mock(StreakTexts.class), fastingDayService);
         today = LocalDate.now(ZoneOffset.UTC);
     }
 
@@ -81,7 +84,19 @@ class TodayUpdateHandlerDaysTest {
         assertThat(rows.get(1)).extracting(b -> ((StyledInlineKeyboardButton) b).getStyle()).containsExactly("danger", "primary");
         // Карточка — за день сообщения: нажатая завтра, поделится сегодняшним
         assertThat(rows.get(1).get(1).getCallbackData()).isEqualTo("daycard " + today);
-        assertThat(rows.get(2)).extracting(InlineKeyboardButton::getText).containsExactly("← Меню");
+        assertThat(rows.get(2)).extracting(InlineKeyboardButton::getText).containsExactly("🍃 День без еды");
+        assertThat(rows.get(2).get(0).getCallbackData()).isEqualTo("/fasting s " + today);
+        assertThat(rows.get(3)).extracting(InlineKeyboardButton::getText).containsExactly("← Меню");
+    }
+
+    /** Есть блюда — кнопки «День без еды» нет; отмечен — кнопка снимает отметку. */
+    @Test
+    void fastingButtonDependsOnDay() {
+        when(fastingDayService.isMarked(USER_ID, today)).thenReturn(true);
+        assertThat(handler.getStatsKeyboard(USER_ID).getKeyboard().get(2).get(0).getCallbackData()).isEqualTo("/fasting u " + today);
+
+        when(dishService.getDishesForDate(USER_ID, today)).thenReturn(List.of(new com.kuklin.manageapp.bots.caloriebot.dish.Dish()));
+        assertThat(handler.getStatsKeyboard(USER_ID).getKeyboard().get(2)).extracting(InlineKeyboardButton::getText).containsExactly("← Меню");
     }
 
     /** Прошлый день: «Поделиться днём» этим днём, над «← Меню». */
@@ -93,8 +108,10 @@ class TodayUpdateHandlerDaysTest {
         verify(bot).sendEditMessage(anyLong(), anyString(), anyInt(), captor.capture());
         List<List<InlineKeyboardButton>> rows = captor.getValue().getKeyboard();
 
-        assertThat(rows.get(rows.size() - 2)).extracting(InlineKeyboardButton::getCallbackData)
+        assertThat(rows.get(rows.size() - 3)).extracting(InlineKeyboardButton::getCallbackData)
                 .containsExactly("daycard " + day);
+        assertThat(rows.get(rows.size() - 2)).extracting(InlineKeyboardButton::getCallbackData)
+                .containsExactly("/fasting s " + day);
         assertThat(rows.get(rows.size() - 1)).extracting(InlineKeyboardButton::getText).containsExactly("← Меню");
     }
 

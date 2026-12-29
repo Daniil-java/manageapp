@@ -51,7 +51,7 @@ public class UiAnalyticsService {
         DailyProgressDto todayProgress = buildTodayProgress(dishes, profile, today, userZone);
 
         // 3. Расчет периодической статистики (Калории и БЖУ по дням)
-        List<PeriodStatDto> periodStats = buildPeriodStats(dishes, from, to, userZone);
+        List<PeriodStatDto> periodStats = buildPeriodStats(source, from, to);
 
         // 4. Расчет распределения по категориям
         List<CategoryStatDto> categoryDistribution = buildCategoryDistribution(dishes);
@@ -106,10 +106,10 @@ public class UiAnalyticsService {
         return dto;
     }
 
-    private List<PeriodStatDto> buildPeriodStats(List<Dish> dishes, LocalDate from, LocalDate to, ZoneId zoneId) {
+    private List<PeriodStatDto> buildPeriodStats(ReportSource source, LocalDate from, LocalDate to) {
         // Группируем блюда по дате (в зоне пользователя)
-        Map<LocalDate, List<Dish>> groupedByDate = dishes.stream()
-                .collect(Collectors.groupingBy(d -> d.getCreated().atZone(zoneId).toLocalDate()));
+        Map<LocalDate, List<Dish>> groupedByDate = source.dishes().stream()
+                .collect(Collectors.groupingBy(d -> d.getCreated().atZone(source.zoneId()).toLocalDate()));
 
         List<PeriodStatDto> result = new ArrayList<>();
 
@@ -117,6 +117,7 @@ public class UiAnalyticsService {
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
             List<Dish> dayDishes = groupedByDate.getOrDefault(date, Collections.emptyList());
 
+            boolean logged = !dayDishes.isEmpty() || source.fastingDays().contains(date);
             int calories = dayDishes.stream().mapToInt(d -> nvl(d.getCalories())).sum();
             int proteins = dayDishes.stream().mapToInt(d -> nvl(d.getProteins())).sum();
             int fats = dayDishes.stream().mapToInt(d -> nvl(d.getFats())).sum();
@@ -124,7 +125,7 @@ public class UiAnalyticsService {
 
             result.add(new PeriodStatDto()
                     .setDate(date)
-                    .setCalories(calories)
+                    .setCalories(logged ? calories : null)
                     .setProteins(proteins)
                     .setFats(fats)
                     .setCarbs(carbs));

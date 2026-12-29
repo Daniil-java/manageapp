@@ -84,7 +84,7 @@ class PdfTextsTest {
                 List.of(weight(START, "70.5"), weight(START.plusDays(5), "70.1")),
                 List.of(new WaterEntryDto().setEntryDate(START).setAmount(1500)),
                 new UserNutritionProfile().setGoal(UserNutritionProfile.Goal.LOSE_WEIGHT).setCaloriesNormPerDay(2000)
-                        .setActivityLevel(UserNutritionProfile.ActivityLevel.MEDIUM)));
+                        .setActivityLevel(UserNutritionProfile.ActivityLevel.MEDIUM), java.util.Set.of(), START.plusDays(7)));
         ReportAiResponse ai = new ReportAiResponse("Good week",
                 List.of(new ReportAiResponse.Pattern("🥣", "Breakfasts", "Eat <b>more</b> & better", "↑ fine", "positive")),
                 List.of(new ReportAiResponse.Swap("🍫 Chocolate", "🍎 Apple", "−130 kcal/day")));

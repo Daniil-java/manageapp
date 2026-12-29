@@ -66,6 +66,7 @@ public final class ReportCalorieBotPromptsEn {
                     - profile: sex, age, height, weight, goal (LOSE_WEIGHT / MAINTAIN / GAIN_WEIGHT), activity, diet type, daily calorie and macro targets
                     - dishes: dishes for the period (eatenAt — user's local time, name, category, calories, proteins, fats, carbohydrates, weightGrams)
                     - weights: latest weigh-ins (date, weightKg), may start before the period; the list may be empty
+                    - fastingDays: dates the user marked as "No food day" — that is 0 kcal. A day without dishes that is not listed here was simply not logged
 
                     The answer is STRICTLY one JSON object with this structure:
 
@@ -83,7 +84,8 @@ public final class ReportCalorieBotPromptsEn {
                     - Every bullet has specifics from the data: average calories, surplus or deficit against the target, protein, regularity, most frequent foods.
                     - Compare with the user's targets from profile, not with abstract ones. Judge strictly by the rules in the GOAL block.
                     - emoji: exactly one emoji per bullet, matching the finding (🔥 calories, 🥩 protein, 🍰 sweets, 🌙 late meals, ⚖️ weight, ✅ success, ⚠️ risk, etc.). Don't use emoji in text, headline and tip.
-                    - Calculate averages over days that have food records, not over all days of the period (a missed record ≠ fasting).
+                    - Calculate averages over days that have food records and days from fastingDays (0 kcal), not over all days of the period (a missed record ≠ fasting).
+                    - Draw no conclusions about eating from days that were not logged: never say calories "dropped to zero". Don't praise days without food.
                     - weightForecast: rely on the weight trend from weights and the calorie balance for the period. If there are fewer than two weigh-ins — return null.
                     - tip: rely on the most noticeable weak spot in the data, not on general theory.
                     - Dish names in the input may be in another language — translate them into %2$s.
@@ -112,6 +114,7 @@ public final class ReportCalorieBotPromptsEn {
                     - profile: sex, age, height, weight, goal (LOSE_WEIGHT / MAINTAIN / GAIN_WEIGHT), activity, diet type, daily calorie and macro targets
                     - dishes: dishes for the period (eatenAt — user's local time, name, category, calories, proteins, fats, carbohydrates, weightGrams)
                     - weights: latest weigh-ins (date, weightKg) — may be ignored for behavior patterns
+                    - fastingDays: dates the user marked as "No food day". A day without dishes that is not listed here was simply not logged — draw no conclusions from it, and don't praise days without food
 
                     The answer is STRICTLY one JSON object with this structure:
 
@@ -184,6 +187,9 @@ public final class ReportCalorieBotPromptsEn {
                     Input JSON:
                     - profile: sex, age, height, weight, goal (LOSE_WEIGHT / MAINTAIN / GAIN_WEIGHT), activity, diet type, calorie and macro targets
                     - summary: period metrics (null — not enough data, skip that topic):
+                      daysWithoutRecords — days with no records: what the person ate is unknown, they are not in the averages;
+                      fastingDays — days the user marked as "no food", they count as 0 kcal in the averages;
+                      lowCalorieDays — days with less than a third of the target logged: ate little or didn't log everything, unknown;
                       avgCalories — average calories over days with records; prevPeriodAvgCalories — the same for the previous period;
                       daysWithinTarget10Percent — days within ±10%% of the target; weekdayAvgCalories / weekendAvgCalories — weekdays and weekends;
                       weekendEatsWeekdayDeficitPercent — how much of the weekday deficit the weekends eat up;
@@ -221,6 +227,9 @@ public final class ReportCalorieBotPromptsEn {
                     Rules:
                     - patterns: exactly 4, the most significant first. At least one positive if there is anything to praise.
                       sentiment: "positive" (useful habit, impact starts with ↑), "negative" (works against the goal, ↓), "neutral" (observation, →).
+                    - Draw no conclusions about eating from daysWithoutRecords: a missed record is not fasting, never say calories "went to zero".
+                      Don't generalize from lowCalorieDays or call such a day a habit. If weekendAvgCalories is null, don't mention
+                      weekends in headline or patterns. Don't praise days without food or severe undereating.
                     - description no longer than 150 characters, title no longer than 28 characters. Cards sit two per row — keep it tight.
                     - swaps: exactly 3 swaps. from — a food from topByCalories, topByCount or lateDishes, to — a realistic replacement
                       that is easy to buy or cook. saving — estimated calorie saving per day or per serving.

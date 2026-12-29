@@ -1,6 +1,7 @@
 package com.kuklin.manageapp.bots.caloriebot.reminder.retention;
 
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
+import com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
 import com.kuklin.manageapp.bots.caloriebot.report.StreakService;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettings;
@@ -37,6 +38,7 @@ public class RetentionReminderSchedulerProcessor implements ScheduleProcessor {
     private final DishService dishService;
     private final StreakService streakService;
     private final ReminderService reminderService;
+    private final FastingDayService fastingDayService;
 
     @Override
     public void process() {
@@ -65,7 +67,8 @@ public class RetentionReminderSchedulerProcessor implements ScheduleProcessor {
                 dishService.getDishesForDate(userId, today),
                 dishService.getLastDishTimeOrNull(userId),
                 () -> dishService.getDishesForDate(userId, today.minusDays(1)),
-                () -> streakService.getStreak(userId));
+                () -> streakService.getStreak(userId),
+                day -> fastingDayService.isMarked(userId, day));
 
         for (RetentionReminder reminder : reminders) {
             if (!reminder.isDue(context)) continue;

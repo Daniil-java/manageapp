@@ -7,6 +7,7 @@ import com.kuklin.manageapp.bots.caloriebot.weight.WeightEntry;
 import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfileService;
 import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfile;
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
+import com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService;
 import com.kuklin.manageapp.bots.caloriebot.dish.Dish;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kuklin.manageapp.aiconversation.models.AiUsageContext;
@@ -48,9 +49,11 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Сервис для формирования аналитической отчетности.
@@ -98,6 +101,7 @@ public class ReportService {
     private final UserSettingsService userSettingsService;
     private final WeightEntryService weightEntryService;
     private final ReportSourceLoader reportSourceLoader;
+    private final FastingDayService fastingDayService;
     private final OpenAiProviderProcessor openAiProviderProcessor;
     private final TelegramCaloriesBotKeyComponents components;
     private final AiInputLimitsProperties aiInputLimits;
@@ -113,6 +117,7 @@ public class ReportService {
      */
     private record InsightData(List<Dish> dishes,
                                List<WeightEntry> weights,
+                               List<LocalDate> fastingDays,
                                UserNutritionProfile profile,
                                ZoneId zoneId) {
     }
@@ -172,7 +177,7 @@ public class ReportService {
         }
 
         try (var ignored = AiUsageContext.open(userId, AiOperation.INSIGHT)) {
-            var payload = InsightPayloadRecord.of(data.profile(), data.dishes(), data.weights(), data.zoneId(),
+            var payload = InsightPayloadRecord.of(data.profile(), data.dishes(), data.weights(), data.fastingDays(), data.zoneId(),
                     aiInputLimits.getInsightMaxDishes());
             String jsonContext = mapper.writeValueAsString(payload);
 
@@ -329,11 +334,23 @@ public class ReportService {
     // --- УТИЛИТЫ ---
 
     private InsightData loadInsightData(Long userId, Instant from, Instant to) {
+        ZoneId zone = userSettingsService.getZoneId(userId);
+        List<Dish> dishes = dishService.getAllDishedByUserIdAndPeriod(userId, from, to);
+        Set<LocalDate> dishDays = dishes.stream()
+                .filter(d -> d.getCreated() != null)
+                .map(d -> d.getCreated().atZone(zone).toLocalDate())
+                .collect(Collectors.toSet());
+        List<LocalDate> fastingDays = fastingDayService
+                .findMarkedDays(userId, LocalDate.ofInstant(from, zone), LocalDate.ofInstant(to, zone)).stream()
+                .filter(day -> !dishDays.contains(day))
+                .sorted()
+                .toList();
         return new InsightData(
-                dishService.getAllDishedByUserIdAndPeriod(userId, from, to),
+                dishes,
                 weightEntryService.getLastWeights(userId, InsightPayloadRecord.WEIGHTS_LIMIT),
+                fastingDays,
                 userNutritionProfileService.getOrCreateProfile(userId),
-                userSettingsService.getZoneId(userId)
+                zone
         );
     }
 

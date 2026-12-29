@@ -11,6 +11,7 @@ import com.kuklin.manageapp.bots.caloriebot.weight.WeightEntry;
 import com.kuklin.manageapp.bots.caloriebot.water.WaterEntryService;
 import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfileEntry;
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
+import com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService;
 import com.kuklin.manageapp.bots.caloriebot.dish.Dish;
 import com.kuklin.manageapp.aiconversation.providers.impl.OpenAiProviderProcessor;
 import com.kuklin.manageapp.bots.caloriebot.dish.ai.AiInputLimitsProperties;
@@ -247,11 +248,14 @@ class ReportServicePdfTest {
         WeightEntryService weightService = mock(WeightEntryService.class);
         when(weightService.getReportWeights(eq(USER_ID), any(), any(), any(), any())).thenReturn(buildWeights());
 
+        FastingDayService fastingDayService = mock(FastingDayService.class);
+        when(fastingDayService.findMarkedDays(eq(USER_ID), any(), any())).thenReturn(java.util.Set.of(LocalDate.of(2026, 10, 10)));
+
         TelegramCaloriesBotKeyComponents components = mock(TelegramCaloriesBotKeyComponents.class);
         when(components.getAiKey()).thenReturn("test-ai-key");
 
-        ReportSourceLoader loader = new ReportSourceLoader(dishService, profileService, entryService, settingsService, weightService, waterService);
-        return new ReportService(dishService, profileService, settingsService, weightService, loader,
+        ReportSourceLoader loader = new ReportSourceLoader(dishService, profileService, entryService, settingsService, weightService, waterService, fastingDayService);
+        return new ReportService(dishService, profileService, settingsService, weightService, loader, fastingDayService,
                 ai, components, new AiInputLimitsProperties(), new CalorieTexts(new I18nProperties(), settingsService), TestJson.MAPPER);
     }
 

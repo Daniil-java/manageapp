@@ -61,7 +61,7 @@ class InsightsAnalyticsDtoTest {
     }
 
     private static ReportSource source(List<Dish> dishes, List<WeightEntry> weights) {
-        return new ReportSource(ReportKind.MONTH, START, END, ZONE, dishes, List.of(), List.of(), weights, List.of(), PROFILE);
+        return new ReportSource(ReportKind.MONTH, START, END, ZONE, dishes, List.of(), List.of(), weights, List.of(), PROFILE, java.util.Set.of(), END);
     }
 
     private static Dish dish(LocalDate date, int hour, int calories) {

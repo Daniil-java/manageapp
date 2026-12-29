@@ -42,7 +42,7 @@ class SummaryCardServiceTest {
         when(profileService.getOrCreateProfile(USER_ID)).thenReturn(new UserNutritionProfile()
                 .setCaloriesNormPerDay(2000).setProteinsNormGramsPerDay(120)
                 .setFatsNormGramsPerDay(70).setCarbsNormGramsPerDay(240).setWaterTargetMlPerDay(2000));
-        return new SummaryCardService(dishService, profileService, streakService, waterService,
+        return new SummaryCardService(dishService, profileService, streakService, waterService, mock(com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService.class),
                 new CalorieTexts(new I18nProperties(), settingsService));
     }
 

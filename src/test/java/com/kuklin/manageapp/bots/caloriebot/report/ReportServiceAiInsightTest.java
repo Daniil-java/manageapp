@@ -83,7 +83,7 @@ class ReportServiceAiInsightTest {
         CalorieTexts texts = new CalorieTexts(new I18nProperties(), settingsService);
 
         service = new ReportService(dishService, profileService, settingsService, weightService,
-                mock(ReportSourceLoader.class), ai, components, aiInputLimits, texts, TestJson.MAPPER);
+                mock(ReportSourceLoader.class), mock(com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService.class), ai, components, aiInputLimits, texts, TestJson.MAPPER);
     }
 
     @Test

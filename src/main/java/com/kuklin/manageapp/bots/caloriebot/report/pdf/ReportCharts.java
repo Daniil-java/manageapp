@@ -64,7 +64,10 @@ public final class ReportCharts {
         for (int i = 0; i < n; i++) {
             DayStat d = days.get(i);
             double x = pl + i * slot + (slot - bw) / 2;
-            if (d.logged()) {
+            if (d.fasting()) {
+                // Ноль, но настоящий: сплошная черта, а у дня без записей — пунктир
+                s.append(rect(x, y.applyAsDouble(0) - 5, bw, 5, ReportPalette.getBarColor(d.status()), 2));
+            } else if (d.logged()) {
                 double top = y.applyAsDouble(d.calories());
                 s.append(rect(x, top, bw, y.applyAsDouble(0) - top, ReportPalette.getBarColor(d.status()), 3));
             } else {

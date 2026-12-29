@@ -5,6 +5,7 @@ import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfile;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.NutrientStats;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.ReportStats;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -102,9 +103,16 @@ public record ReportAiPayloadRecord(InsightPayloadRecord.InsightProfile profile,
         }
     }
 
+    /** День, где записано меньше трети нормы: мало съедено или записано не всё */
+    public record LowDay(LocalDate date, int calories) {
+    }
+
     /** Главные цифры периода; null — данных не хватило */
     public record Summary(int periodDays,
                           int loggedDays,
+                          int daysWithoutRecords,
+                          int fastingDays,
+                          List<LowDay> lowCalorieDays,
                           Integer avgCalories,
                           Integer prevPeriodAvgCalories,
                           Integer avgCaloriesTarget,
@@ -139,6 +147,9 @@ public record ReportAiPayloadRecord(InsightPayloadRecord.InsightProfile profile,
             return new Summary(
                     s.days().size(),
                     s.loggedDays(),
+                    s.days().size() - s.loggedDays(),
+                    s.findFastingDays().size(),
+                    s.findLowDays().stream().map(d -> new LowDay(d.date(), d.calories())).toList(),
                     s.avgCalories(),
                     s.prevAvgCalories(),
                     s.avgTarget(),

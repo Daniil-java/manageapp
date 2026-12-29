@@ -1,6 +1,7 @@
 package com.kuklin.manageapp.bots.caloriebot.reminder.retention;
 
 import com.kuklin.manageapp.bots.caloriebot.bot.CalorieTelegramBot;
+import com.kuklin.manageapp.bots.caloriebot.fasting.telegram.FastingDayCalorieUpdateHandler;
 import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
 import com.kuklin.manageapp.bots.caloriebot.reminder.ReminderService;
@@ -37,6 +38,7 @@ public class ComebackDayReminder implements RetentionReminder {
     public boolean isDue(RetentionContext context) {
         return context.isHourBetween(FROM_HOUR, TO_HOUR)
                 && context.getToday().minusDays(2).equals(context.getLastDishDay())
+                && !context.isYesterdayFasting()
                 && !reminderService.hasSent(context.getUserId(), getType(), context.getLastDish());
     }
 
@@ -44,6 +46,9 @@ public class ComebackDayReminder implements RetentionReminder {
     public void send(RetentionContext context) {
         calorieTelegramBot.sendReturnedMessage(context.getChatId(),
                 texts.get(context.getUserId(), BotTextKeys.REMINDER_COMEBACK_DAY),
-                TelegramKeyboard.builder().row(remindersSettings.buildMuteButton(context.getUserId())).build(), null);
+                TelegramKeyboard.builder()
+                        .row(TelegramKeyboard.button(texts.get(context.getUserId(), BotTextKeys.FASTING_BUTTON_YESTERDAY),
+                                FastingDayCalorieUpdateHandler.buildMarkData(context.getToday().minusDays(1))))
+                        .row(remindersSettings.buildMuteButton(context.getUserId())).build(), null);
     }
 }

@@ -33,7 +33,8 @@ class RetentionReminderSchedulerProcessorTest {
     private final RetentionReminder first = mock(RetentionReminder.class);
     private final RetentionReminder second = mock(RetentionReminder.class);
     private final RetentionReminderSchedulerProcessor processor = new RetentionReminderSchedulerProcessor(
-            List.of(first, second), settingsService, telegramUserService, dishService, streakService, reminderService);
+            List.of(first, second), settingsService, telegramUserService, dishService, streakService, reminderService,
+            mock(com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService.class));
     private final UserSettings settings = new UserSettings().setUserId(USER_ID).setTimezoneId("UTC");
 
     @BeforeEach

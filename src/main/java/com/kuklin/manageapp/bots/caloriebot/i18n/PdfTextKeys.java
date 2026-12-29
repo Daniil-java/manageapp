@@ -71,6 +71,10 @@ public final class PdfTextKeys {
     public static final String CALORIES_TITLE = "pdf.calories.title";
     public static final String CALORIES_NOTE = "pdf.calories.note";
     public static final String CALORIES_NEW_TARGET = "pdf.calories.new-target";
+    public static final String CALORIES_FASTING = "pdf.calories.fasting";
+    public static final String CALORIES_LOW = "pdf.calories.low";
+    public static final String CALORIES_LOW_DAY = "pdf.calories.low-day";
+    public static final String DAY_FASTING = "pdf.day.fasting";
     public static final String STAT_WEEKDAY = "pdf.stat.weekday";
     public static final String STAT_WEEKEND = "pdf.stat.weekend";
     public static final String STAT_WEEKEND_EFFECT = "pdf.stat.weekend-effect";

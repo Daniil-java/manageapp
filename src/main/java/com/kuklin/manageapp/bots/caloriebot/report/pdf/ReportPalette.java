@@ -42,7 +42,7 @@ public final class ReportPalette {
             case OK -> SUCCESS;
             case OVER -> "#EBA57E";
             case BIG_OVER -> "#D2603A";
-            case NONE -> SUBTLE;
+            case NONE, FASTING -> SUBTLE;
         };
     }
 
@@ -53,14 +53,14 @@ public final class ReportPalette {
             case OK -> SUCCESS_SOFT;
             case OVER -> ACCENT_SOFT;
             case BIG_OVER -> "#F4C7AE";
-            case NONE -> SURFACE_2;
+            case NONE, FASTING -> SURFACE_2;
         };
     }
 
     /** Текст на фоне getTintColor */
     public static String getInkColor(DayStatus status) {
         return switch (status) {
-            case UNDER, NONE -> MUTED;
+            case UNDER, NONE, FASTING -> MUTED;
             case OK -> SUCCESS_DARK;
             case OVER -> WARN_INK;
             case BIG_OVER -> LATE;

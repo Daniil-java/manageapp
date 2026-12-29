@@ -9,7 +9,8 @@ import java.time.LocalDate;
 @Accessors(chain = true)
 public class PeriodStatDto {
     private LocalDate date;
-    private int calories;
+    /** null — записей еды нет (на графике разрыв, а не 0); 0 — отмечен «День без еды» */
+    private Integer calories;
     private int proteins;
     private int fats;
     private int carbs;

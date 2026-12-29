@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -121,7 +122,7 @@ class ReportStatsCalculatorTest {
         UserNutritionProfile gaining = profile().setGoal(UserNutritionProfile.Goal.GAIN_WEIGHT);
 
         ReportStats stats = ReportStatsCalculator.buildStats(new ReportSource(ReportKind.MONTH, START, END, ZONE,
-                dishes, List.of(), List.of(), List.of(), List.of(), gaining));
+                dishes, List.of(), List.of(), List.of(), List.of(), gaining, Set.of(), END));
 
         // Недобор будней при наборе — не «дефицит», который съедают выходные
         assertThat(stats.weekdayAvgCalories()).isEqualTo(1800);
@@ -180,18 +181,109 @@ class ReportStatsCalculatorTest {
         List<Dish> previous = List.of(dish(START.minusDays(3), 12, 2400, "Rice"), dish(START.minusDays(2), 12, 2200, "Rice"),
                 dish(START.minusDays(1), 12, 2200, "Rice"));
 
-        ReportSource source = new ReportSource(ReportKind.MONTH, START, END, ZONE, current, previous, List.of(), List.of(), List.of(), profile());
+        ReportSource source = new ReportSource(ReportKind.MONTH, START, END, ZONE, current, previous, List.of(), List.of(), List.of(), profile(), Set.of(), END);
 
         assertThat(ReportStatsCalculator.buildStats(source).prevAvgCalories()).isEqualTo(2267);
         assertThat(ReportStatsCalculator.buildStats(new ReportSource(ReportKind.MONTH, START, END, ZONE, current,
-                previous.subList(0, 2), List.of(), List.of(), List.of(), profile())).prevAvgCalories()).isNull();
+                previous.subList(0, 2), List.of(), List.of(), List.of(), profile(), Set.of(), END)).prevAvgCalories()).isNull();
+    }
+
+    // ── День без еды, пропуски и «мало записей» ─────────────────────
+
+    /** Неделя с понедельника 21.12.2026 — как в жалобе: будни, суббота 421 ккал, воскресенье пустое. */
+    private static final LocalDate MONDAY = LocalDate.of(2026, 12, 21);
+
+    private static ReportStats buildWeekStats(Set<LocalDate> fastingDays, LocalDate today, Dish... extra) {
+        List<Dish> dishes = new java.util.ArrayList<>(List.of(extra));
+        for (int i = 0; i < 5; i++) dishes.add(dish(MONDAY.plusDays(i), 12, 1900, "Rice"));
+        return ReportStatsCalculator.buildStats(new ReportSource(ReportKind.WEEK, MONDAY, MONDAY.plusDays(6), ZONE,
+                dishes, List.of(), List.of(), List.of(), List.of(), profile(), fastingDays, today));
+    }
+
+    @Test
+    void emptyDayIsNotZeroAndSingleWeekendDayIsNotCompared() {
+        ReportStats stats = buildWeekStats(Set.of(), MONDAY.plusDays(7), dish(MONDAY.plusDays(5), 12, 400, "Soup"));
+
+        assertThat(stats.avgCalories()).isEqualTo(1650); // (5 × 1900 + 400) / 6
+        assertThat(stats.loggedDays()).isEqualTo(6);
+        assertThat(stats.weekendAvgCalories()).isNull();
+        assertThat(stats.macros().weekendAvgProteins()).isNull();
+        // Мало съедено или записано не всё — день в среднем остаётся, но о нём говорит сноска
+        assertThat(stats.findLowDays()).extracting(ReportStats.DayStat::date).containsExactly(MONDAY.plusDays(5));
+        assertThat(stats.getAvgCaloriesWithoutLowDaysOrNull()).isEqualTo(1900);
+    }
+
+    @Test
+    void fastingDayCountsAsZeroAndCompletesWeekend() {
+        ReportStats stats = buildWeekStats(Set.of(MONDAY.plusDays(6)), MONDAY.plusDays(7),
+                dish(MONDAY.plusDays(5), 12, 400, "Soup"));
+
+        assertThat(stats.avgCalories()).isEqualTo(1414); // 9900 / 7
+        assertThat(stats.weekendAvgCalories()).isEqualTo(200);
+        assertThat(stats.loggedDays()).isEqualTo(7);
+        assertThat(stats.countFoodDays()).isEqualTo(6);
+        assertThat(stats.days().get(6).status()).isEqualTo(DayStatus.FASTING);
+        assertThat(stats.findLowDays()).hasSize(1); // отмеченный день — не «мало записей»
+    }
+
+    /** Сноски под графиком калорий: день без еды и «записано мало» со средним без этого дня. */
+    @Test
+    void caloriesSectionExplainsFastingAndLowDays() {
+        var settings = org.mockito.Mockito.mock(com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService.class);
+        var texts = new com.kuklin.manageapp.bots.caloriebot.report.pdf.PdfTexts(
+                new com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts(new com.kuklin.manageapp.bots.caloriebot.i18n.I18nProperties(), settings),
+                com.kuklin.manageapp.bots.caloriebot.i18n.AppLanguage.RU);
+
+        String html = com.kuklin.manageapp.bots.caloriebot.report.pdf.ReportHtml.buildCaloriesSection(
+                buildWeekStats(Set.of(MONDAY.plusDays(6)), MONDAY.plusDays(7), dish(MONDAY.plusDays(5), 12, 421, "Soup")), texts);
+        assertThat(html).contains("День без еды: 27.12", "26.12 — 421 ккал", "без этого дня было бы");
+
+        html = com.kuklin.manageapp.bots.caloriebot.report.pdf.ReportHtml.buildCaloriesSection(
+                buildWeekStats(Set.of(), MONDAY.plusDays(7), dish(MONDAY.plusDays(5), 12, 421, "Soup")), texts);
+        assertThat(html).doesNotContain("эффект выходных", "День без еды");
+    }
+
+    @Test
+    void dishesOverrideFastingMark() {
+        ReportStats stats = buildWeekStats(Set.of(MONDAY), MONDAY.plusDays(7));
+
+        assertThat(stats.findFastingDays()).isEmpty();
+        assertThat(stats.avgCalories()).isEqualTo(1900);
+    }
+
+    @Test
+    void todayInProgressIsNotLow() {
+        ReportStats stats = buildWeekStats(Set.of(), MONDAY.plusDays(5), dish(MONDAY.plusDays(5), 9, 400, "Soup"));
+
+        assertThat(stats.findLowDays()).isEmpty();
+    }
+
+    @Test
+    void onlyFastingMarksIsEmptyReport() {
+        ReportStats stats = ReportStatsCalculator.buildStats(new ReportSource(ReportKind.WEEK, MONDAY, MONDAY.plusDays(6), ZONE,
+                List.of(), List.of(), List.of(), List.of(), List.of(), profile(), Set.of(MONDAY), MONDAY.plusDays(7)));
+
+        assertThat(stats.hasFood()).isFalse();
+        assertThat(stats.avgCalories()).isNull();
+        assertThat(stats.macros()).isNull();
+    }
+
+    @Test
+    void previousPeriodCountsFastingDaysToo() {
+        List<Dish> previous = List.of(dish(MONDAY.minusDays(3), 12, 2000, "Rice"), dish(MONDAY.minusDays(2), 12, 2000, "Rice"));
+        ReportStats stats = ReportStatsCalculator.buildStats(new ReportSource(ReportKind.WEEK, MONDAY, MONDAY.plusDays(6), ZONE,
+                List.of(dish(MONDAY, 12, 2000, "Rice")), previous, List.of(), List.of(), List.of(), profile(),
+                Set.of(MONDAY.minusDays(1), MONDAY.plusDays(1)), MONDAY.plusDays(7)));
+
+        assertThat(stats.prevAvgCalories()).isEqualTo(1333);
+        assertThat(stats.avgCalories()).isEqualTo(1000);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────
 
     private static ReportSource source(List<Dish> dishes, List<UserNutritionProfileEntry> targets,
                                        List<WeightEntry> weights, List<WaterEntryDto> water) {
-        return new ReportSource(ReportKind.MONTH, START, END, ZONE, dishes, List.of(), targets, weights, water, profile());
+        return new ReportSource(ReportKind.MONTH, START, END, ZONE, dishes, List.of(), targets, weights, water, profile(), Set.of(), END);
     }
 
     private static UserNutritionProfile profile() {

@@ -53,6 +53,7 @@ public class CalorieReportUpdateHandler implements CalorieBotUpdateHandler {
     private final CalorieMenuButtons menuButtons;
     private final ReportPeriodKeyboards periodKeyboards;
     private final UserSettingsService userSettingsService;
+    private final EmptyDaysHintSender emptyDaysHintSender;
 
 
     @Override
@@ -195,6 +196,7 @@ public class CalorieReportUpdateHandler implements CalorieBotUpdateHandler {
             String period = ReportPeriodKeyboards.formatPeriod(from, to, language.getLocale());
             calorieTelegramBot.sendDocument(chatId, report, "report-" + from + "_" + to + ".pdf",
                     calorieTexts.get(language, PdfTextKeys.CAPTION_PERIOD, period.toUpperCase(language.getLocale())));
+            emptyDaysHintSender.sendIfNeeded(chatId, appUserId, from, to);
         } catch (MissingFeatureException e) {
             featureLimitNotifier.sendLimitReached(chatId, appUserId, e.getRequiredFeature());
         }
@@ -250,6 +252,9 @@ public class CalorieReportUpdateHandler implements CalorieBotUpdateHandler {
     private void sendPdfOrError(Long chatId, Long appUserId, byte[] content, ReportType type) {
         if (content != null && content.length > 0) {
             calorieTelegramBot.sendDocument(chatId, content, type.fileName, calorieTexts.get(appUserId, type.captionKey));
+            LocalDate today = getToday(appUserId);
+            int days = (type == ReportType.WEEK ? ReportKind.WEEK : ReportKind.MONTH).getDays();
+            emptyDaysHintSender.sendIfNeeded(chatId, appUserId, today.minusDays(days - 1), today);
         } else {
             calorieTelegramBot.sendReturnedMessage(chatId, calorieTexts.get(appUserId, PdfTextKeys.FAILED));
         }

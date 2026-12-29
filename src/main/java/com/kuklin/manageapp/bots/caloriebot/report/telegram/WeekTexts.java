@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -28,8 +29,12 @@ public class WeekTexts extends AbstractBotTexts {
         this.userSettingsService = userSettingsService;
     }
 
-    /** Блюда по дням, итоги дня против нормы, итоги недели и вердикт по белку. */
-    public String buildWeekReportText(List<Dish> dishes, UserNutritionProfile profile, Long userId) {
+    /**
+     * Блюда по дням, итоги дня против нормы, итоги недели и вердикт по белку.
+     *
+     * @param fastingDays дни с отметкой «День без еды»: в средних — 0 ккал, в «дисциплину» не входят
+     */
+    public String buildWeekReportText(List<Dish> dishes, Set<LocalDate> fastingDays, UserNutritionProfile profile, Long userId) {
         AppLanguage language = languageOf(userId);
         StringBuilder sb = new StringBuilder();
 
@@ -41,6 +46,9 @@ public class WeekTexts extends AbstractBotTexts {
                                 .atZone(userZone) // Переводим Instant в ZonedDateTime пользователя
                                 .toLocalDate(),
                         TreeMap::new, Collectors.toList()));
+        int foodDays = byDay.size();
+        // Одни отметки без блюд — отчёт пустой, как и раньше. Есть блюда за день — отметка не действует
+        if (foodDays > 0) fastingDays.forEach(day -> byDay.putIfAbsent(day, List.of()));
 
         int normCalories = profile.getCaloriesNormPerDay() != null ? profile.getCaloriesNormPerDay() : 0;
 
@@ -57,6 +65,10 @@ public class WeekTexts extends AbstractBotTexts {
             int dayCals = 0, dayP = 0, dayF = 0, dayC = 0;
 
             sb.append("📅 <b>").append(day).append("</b>\n");
+            if (dayDishes.isEmpty()) {
+                sb.append(texts.get(language, BotTextKeys.FASTING_DIARY_LINE)).append("\n\n");
+                continue;
+            }
 
             for (Dish dish : dayDishes) {
                 sb.append("▫️ <i>").append(dish.getName()).append("</i>\n");
@@ -95,7 +107,7 @@ public class WeekTexts extends AbstractBotTexts {
         sb.append(texts.get(language, BotTextKeys.WEEK_SUMMARY_TITLE)).append("\n\n");
 
         // Число дней — числом: в английском от него зависит «day» / «days»
-        sb.append(texts.get(language, BotTextKeys.WEEK_DISCIPLINE, successfulDays, byDay.size())).append("\n");
+        sb.append(texts.get(language, BotTextKeys.WEEK_DISCIPLINE, successfulDays, foodDays)).append("\n");
 
         if (!byDay.isEmpty()) {
             sb.append(texts.get(language, BotTextKeys.WEEK_AVERAGE, String.valueOf(totalCalories / byDay.size())))

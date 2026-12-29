@@ -2,6 +2,7 @@ package com.kuklin.manageapp.bots.caloriebot.report;
 
 import com.kuklin.manageapp.bots.caloriebot.dish.Dish;
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
+import com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService;
 import com.kuklin.manageapp.bots.caloriebot.i18n.AppLanguage;
 import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.i18n.CalorieTexts;
@@ -43,6 +44,7 @@ public class SummaryCardService {
     private final UserNutritionProfileService userNutritionProfileService;
     private final StreakService streakService;
     private final WaterEntryService waterEntryService;
+    private final FastingDayService fastingDayService;
     private final CalorieTexts texts;
 
     /** Что рисуется на картинке, уже на языке пользователя (кроме чисел). */
@@ -87,6 +89,7 @@ public class SummaryCardService {
     /**
      * Итоги недели [from, from + 6]; null — записей в эти дни нет или не удалось отрисовать.
      * Средние — по дням с записями: день без записей — «не вёл», а не «съел 0 ккал».
+     * Отмеченный «День без еды» — 0 ккал в средних, но в похвалы (дни, серия) не входит: за голодание не хвалим.
      */
     public byte[] buildWeekCardOrNull(Long userId, LocalDate from) {
         List<Dish> all = new ArrayList<>();
@@ -101,8 +104,11 @@ public class SummaryCardService {
         UserNutritionProfile profile = userNutritionProfileService.getOrCreateProfile(userId);
         AppLanguage language = texts.languageOf(userId);
         int days = loggedDays.size();
-        int avgCalories = sum(all, Dish::getCalories) / days;
-        int avgProteins = sum(all, Dish::getProteins) / days;
+        int fastingDays = (int) fastingDayService.findMarkedDays(userId, from, from.plusDays(WEEK_DAYS - 1)).stream()
+                .filter(day -> !loggedDays.contains(day)).count();
+        int averageDays = days + fastingDays;
+        int avgCalories = sum(all, Dish::getCalories) / averageDays;
+        int avgProteins = sum(all, Dish::getProteins) / averageDays;
         int bestStreak = findBestStreak(loggedDays);
 
         WeekFacts facts = new WeekFacts(days, WEEK_DAYS, avgCalories, avgProteins, profile.getCaloriesNormPerDay(),
@@ -116,7 +122,7 @@ public class SummaryCardService {
                 hasNorm ? texts.get(language, BotTextKeys.SUMMARY_WEEK_AVERAGE_NORM, String.valueOf(profile.getCaloriesNormPerDay()))
                         : texts.get(language, BotTextKeys.SUMMARY_WEEK_AVERAGE),
                 profile.getCaloriesNormPerDay(),
-                avgProteins, sum(all, Dish::getFats) / days, sum(all, Dish::getCarbohydrates) / days,
+                avgProteins, sum(all, Dish::getFats) / averageDays, sum(all, Dish::getCarbohydrates) / averageDays,
                 profile.getProteinsNormGramsPerDay(), profile.getFatsNormGramsPerDay(), profile.getCarbsNormGramsPerDay(),
                 SummaryPraises.findWeekPraises(facts),
                 // «N из 7 дней» обычно уже в похвалах — плашка показывает лучшую серию; иначе — дни

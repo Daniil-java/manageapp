@@ -46,7 +46,7 @@ public class ComebackLongReminder implements RetentionReminder {
         if (lastDishDay == null || !context.isHourBetween(FROM_HOUR, TO_HOUR)) return false;
         LocalDate today = context.getToday();
         boolean absent = !lastDishDay.isAfter(today.minusDays(FROM_DAYS)) && !lastDishDay.isBefore(today.minusDays(TO_DAYS));
-        return absent && !reminderService.hasSent(context.getUserId(), getType(), context.getLastDish());
+        return absent && !context.isYesterdayFasting() && !reminderService.hasSent(context.getUserId(), getType(), context.getLastDish());
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.kuklin.manageapp.bots.caloriebot.report;
 
+import com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService;
 import com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService;
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
 import com.kuklin.manageapp.bots.caloriebot.water.WaterEntryService;
@@ -21,6 +22,7 @@ import java.util.TreeSet;
 /**
  * Серия дней подряд с записями. День засчитывается, если записана еда или вода:
  * в днях без еды (голодание по схеме) пользователь всё равно отмечает воду — серия не рвётся.
+ * Отметка «День без еды» — тоже запись.
  */
 @Service
 @RequiredArgsConstructor
@@ -30,6 +32,7 @@ public class StreakService {
     private final DishService dishService;
     private final WaterEntryService waterEntryService;
     private final UserSettingsService userSettingsService;
+    private final FastingDayService fastingDayService;
 
     @Transactional(readOnly = true)
     public StreakDto getStreak(Long userId) {
@@ -67,6 +70,7 @@ public class StreakService {
     private Set<LocalDate> findActiveDays(Long userId, ZoneId zone) {
         Set<LocalDate> days = new HashSet<>(waterEntryService.findWaterDates(userId));
         days.addAll(dishService.findDishDays(userId, zone));
+        days.addAll(fastingDayService.findAllMarkedDays(userId));
         return days;
     }
 

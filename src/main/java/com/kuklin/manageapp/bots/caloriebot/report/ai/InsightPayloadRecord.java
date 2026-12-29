@@ -18,18 +18,21 @@ import java.util.List;
  */
 public record InsightPayloadRecord(InsightProfile profile,
                                    List<InsightDish> dishes,
-                                   List<InsightWeight> weights) {
+                                   List<InsightWeight> weights,
+                                   List<LocalDate> fastingDays) {
 
     /** Сколько последних взвешиваний отдаём ИИ (могут быть и раньше периода — для динамики) */
     public static final int WEIGHTS_LIMIT = 20;
 
     /**
+     * @param fastingDays дни, которые пользователь отметил «День без еды» и за которые нет блюд
      * @param maxDishes сколько последних блюд отдать ИИ (calorie.ai-input.insight-max-dishes):
      *                  блюда без ИИ ничем не ограничены, и без потолка ими можно раздуть промпт
      */
     public static InsightPayloadRecord of(UserNutritionProfile profile,
                                           List<Dish> dishes,
                                           List<WeightEntry> weights,
+                                          List<LocalDate> fastingDays,
                                           ZoneId zoneId,
                                           int maxDishes) {
         return new InsightPayloadRecord(
@@ -42,7 +45,8 @@ public record InsightPayloadRecord(InsightProfile profile,
                         .sorted(Comparator.comparing(Dish::getCreated, Comparator.nullsLast(Comparator.naturalOrder())))
                         .map(dish -> InsightDish.of(dish, zoneId))
                         .toList(),
-                lastWeights(weights)
+                lastWeights(weights),
+                fastingDays
         );
     }
 

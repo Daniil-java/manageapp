@@ -25,6 +25,7 @@ public enum Command {
     CALORIE_PROFILE_DIALOGUE("/profiledialogue", BotIdentifier.CALORIE_BOT),
     CALORIE_PROFILE_FROM_CALCULATOR("/calcapply", BotIdentifier.CALORIE_BOT),
     CALORIE_WATER("💧", BotIdentifier.CALORIE_BOT),
+    CALORIE_FASTING("/fasting", BotIdentifier.CALORIE_BOT),
     CALORIE_WEIGHT("Вес", BotIdentifier.CALORIE_BOT),
     CALORIE_WEIGHT_HISTORY("⚖ВЕС", BotIdentifier.CALORIE_BOT),
     CALORIE_STATS("КБЖУ", BotIdentifier.CALORIE_BOT),

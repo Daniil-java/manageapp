@@ -51,6 +51,7 @@ public class CalorieMenuButtons {
         FAQ(BotTextKeys.BUTTON_FAQ, Command.CALORIE_WELCOME),
         SUBSCRIPTION(BotTextKeys.BUTTON_SUBSCRIPTION, Command.CALORIE_PAYMENT_PAYLOAD_PLAN),
         INVITE(BotTextKeys.BUTTON_INVITE, Command.CALORIE_UTM),
+        FASTING(BotTextKeys.BUTTON_FASTING, Command.CALORIE_FASTING),
         MENU(BotTextKeys.BUTTON_MENU, Command.CALORIE_MENU);
 
         private final String textKey;
@@ -71,14 +72,19 @@ public class CalorieMenuButtons {
     private static final List<List<Button>> INLINE_MENU_LAYOUT = List.of(
             List.of(Button.TODAY),
             List.of(Button.WATER, Button.FAVORITES),
+            List.of(Button.FASTING),
             List.of(Button.SETTINGS, Button.PROFILE),
             List.of(Button.REPORT, Button.FAQ),
             List.of(Button.SUBSCRIPTION, Button.INVITE)
     );
 
-    /** callbackData кнопок меню — по ним узнаём сообщение с меню. */
+    /**
+     * callbackData кнопок меню — по ним узнаём сообщение с меню. Без «День без еды»: кнопка появилась в et-136,
+     * и меню, присланные раньше, должны по-прежнему открывать разделы на своём месте.
+     */
     private static final Set<String> INLINE_MENU_CALLBACKS = INLINE_MENU_LAYOUT.stream()
             .flatMap(List::stream)
+            .filter(button -> button != Button.FASTING)
             .map(button -> button.getCommand().getCommandText())
             .collect(Collectors.toUnmodifiableSet());
 

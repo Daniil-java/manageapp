@@ -46,6 +46,7 @@ class RetentionRemindersTest {
     private final CalorieRemindersSettingsHandler remindersSettings = mock(CalorieRemindersSettingsHandler.class);
 
     private UserSettings settings;
+    private final java.util.Set<LocalDate> fastingDays = new java.util.HashSet<>();
     private List<Dish> today = List.of();
     private List<Dish> yesterday = List.of();
     private Instant lastDish;
@@ -60,7 +61,8 @@ class RetentionRemindersTest {
 
     private RetentionContext at(int hour) {
         Instant now = TODAY.atTime(hour, 10).toInstant(ZoneOffset.UTC);
-        return new RetentionContext(settings, CHAT_ID, now, today, lastDish, () -> yesterday, () -> streak);
+        return new RetentionContext(settings, CHAT_ID, now, today, lastDish, () -> yesterday, () -> streak,
+                fastingDays::contains);
     }
 
     /** Под напоминанием — последней строкой «🔕 Не напоминать». */
@@ -310,6 +312,26 @@ class RetentionRemindersTest {
             assertThat(dayReminder.isDue(at(12))).isTrue();
             assertThat(dayReminder.isDue(at(15))).isFalse();
             assertThat(longReminder.isDue(at(12))).isFalse();
+        }
+
+        /** Вчера отмечено «День без еды» — упрекать пропуском нельзя. */
+        @Test
+        void fastingYesterdayIsNotDue() {
+            fastingDays.add(TODAY.minusDays(1));
+            lastDish = dayAt(TODAY.minusDays(2), 20);
+            assertThat(dayReminder.isDue(at(12))).isFalse();
+            lastDish = dayAt(TODAY.minusDays(4), 20);
+            assertThat(longReminder.isDue(at(12))).isFalse();
+        }
+
+        /** Кнопка несёт дату: нажатие после полуночи отметит день из сообщения. */
+        @Test
+        void fastingButtonMarksYesterday() {
+            lastDish = dayAt(TODAY.minusDays(2), 20);
+            dayReminder.send(at(12));
+
+            verify(bot).sendReturnedMessage(eq(CHAT_ID), anyString(), argThat((InlineKeyboardMarkup k) ->
+                    k.getKeyboard().get(0).get(0).getCallbackData().equals("/fasting s " + TODAY.minusDays(1))), isNull());
         }
 
         @Test

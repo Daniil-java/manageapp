@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -22,11 +23,13 @@ public class RetentionContext {
     private final Instant lastDish;
     private final Supplier<List<Dish>> yesterdayDishesLoader;
     private final Supplier<StreakDto> streakLoader;
+    private final Predicate<LocalDate> fastingDayChecker;
     private List<Dish> yesterdayDishes;
     private StreakDto streak;
 
     public RetentionContext(UserSettings settings, Long chatId, Instant now, List<Dish> todayDishes, Instant lastDish,
-                            Supplier<List<Dish>> yesterdayDishesLoader, Supplier<StreakDto> streakLoader) {
+                            Supplier<List<Dish>> yesterdayDishesLoader, Supplier<StreakDto> streakLoader,
+                            Predicate<LocalDate> fastingDayChecker) {
         this.settings = settings;
         this.chatId = chatId;
         this.now = now;
@@ -34,6 +37,12 @@ public class RetentionContext {
         this.lastDish = lastDish;
         this.yesterdayDishesLoader = yesterdayDishesLoader;
         this.streakLoader = streakLoader;
+        this.fastingDayChecker = fastingDayChecker;
+    }
+
+    /** Вчера отмечено «День без еды»: запись есть, «вчера записей не было» писать нельзя. */
+    public boolean isYesterdayFasting() {
+        return fastingDayChecker.test(getToday().minusDays(1));
     }
 
     public UserSettings getSettings() {

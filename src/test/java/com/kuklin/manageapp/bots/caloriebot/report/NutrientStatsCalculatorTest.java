@@ -140,6 +140,6 @@ class NutrientStatsCalculatorTest {
 
     private static ReportSource buildSource(UserNutritionProfile profile, List<Dish> dishes) {
         return new ReportSource(ReportKind.WEEK, DAY_1, DAY_1.plusDays(6), ZONE, dishes, List.of(), List.of(), List.of(),
-                List.of(), profile);
+                List.of(), profile, java.util.Set.of(), DAY_1.plusDays(7));
     }
 }

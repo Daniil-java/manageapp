@@ -59,6 +59,7 @@ public final class BotTextKeys {
     public static final String BUTTON_FAQ = "button.faq";
     public static final String BUTTON_SUBSCRIPTION = "button.subscription";
     public static final String BUTTON_INVITE = "button.invite";
+    public static final String BUTTON_FASTING = "button.fasting";
     public static final String BUTTON_MENU = "button.menu";
 
     // ── Общие подписи кнопок ───────────────────────────────────────
@@ -252,6 +253,16 @@ public final class BotTextKeys {
     public static final String TODAY_TOTAL_TITLE = "today.total-title";
     public static final String TODAY_BUTTON_GO_TO_REMOVE = "today.button.go-to-remove";
     public static final String TODAY_BUTTON_TODAY = "today.button.today";
+
+    // ── «День без еды» ──
+    public static final String FASTING_MARKED = "fasting.marked";
+    public static final String FASTING_UNMARKED = "fasting.unmarked";
+    public static final String FASTING_HAS_DISHES = "fasting.has-dishes";
+    public static final String FASTING_OUT_OF_RANGE = "fasting.out-of-range";
+    public static final String FASTING_BUTTON_UNMARK = "fasting.button.unmark";
+    public static final String FASTING_BUTTON_YESTERDAY = "fasting.button.yesterday";
+    public static final String FASTING_REBUILD_REPORT = "fasting.rebuild-report";
+    public static final String FASTING_DIARY_LINE = "fasting.diary-line";
     public static final String STREAK_TODAY = "streak.today";
     public static final String STREAK_TODAY_WITH_BEST = "streak.today.with-best";
     public static final String STREAK_TODAY_AT_RISK = "streak.today.at-risk";
@@ -290,6 +301,10 @@ public final class BotTextKeys {
     public static final String REPORT_PERIOD_PICK_START = "report.period.pick-start";
     public static final String REPORT_PERIOD_PICK_END = "report.period.pick-end";
     public static final String REPORT_PERIOD_INVALID = "report.period.invalid";
+    public static final String REPORT_EMPTY_DAYS = "report.empty-days";
+    public static final String REPORT_EMPTY_DAYS_MORE = "report.empty-days.more";
+    public static final String REPORT_EMPTY_DAYS_LONG = "report.empty-days.long";
+    public static final String REPORT_EMPTY_DAYS_BUTTON = "report.empty-days.button";
 
     // ── История веса ───────────────────────────────────────────────
     public static final String WEIGHT_HISTORY_EMPTY = "weight.history.empty";

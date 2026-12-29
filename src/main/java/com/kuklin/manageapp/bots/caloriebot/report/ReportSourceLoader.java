@@ -6,6 +6,7 @@ import com.kuklin.manageapp.bots.caloriebot.water.WaterEntryService;
 import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfileService;
 import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfileEntryService;
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
+import com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.ReportKind;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.ReportSource;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ public class ReportSourceLoader {
     private final UserSettingsService userSettingsService;
     private final WeightEntryService weightEntryService;
     private final WaterEntryService waterEntryService;
+    private final FastingDayService fastingDayService;
 
     /** Последние kind.getDays() дней по таймзоне пользователя, включая сегодняшний (до момента now). */
     public ReportSource loadLastDays(ReportKind kind, Instant now, Long userId) {
@@ -64,7 +66,9 @@ public class ReportSourceLoader {
                 weightEntryService.getReportWeights(userId, startDate.minusDays(ReportStatsCalculator.TREND_WINDOW_DAYS),
                         endDate, from, upperBound),
                 waterEntryService.getAllWaterEntryByPeriod(userId, startDate, endDate),
-                userNutritionProfileService.getOrCreateProfile(userId)
+                userNutritionProfileService.getOrCreateProfile(userId),
+                fastingDayService.findMarkedDays(userId, startDate.minusDays(days), endDate),
+                LocalDate.now(zone)
         );
     }
 }

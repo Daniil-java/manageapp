@@ -126,8 +126,8 @@ public final class ReportHtml {
         tiles.add(buildKpi("🔥", texts.formatInt(stats.avgCalories()), texts.get(UNIT_KCAL), texts.get(KPI_AVG_CALORIES), caloriesChip, caloriesTone));
 
         // 2. Дни в коридоре нормы
-        int corridorPercent = (int) Math.round(stats.inCorridorDays() * 100.0 / stats.loggedDays());
-        tiles.add(buildKpi("🎯", stats.inCorridorDays() + "<small>" + escapeHtml(texts.get(UNIT_OF)) + " " + stats.loggedDays() + "</small>", null,
+        int corridorPercent = (int) Math.round(stats.inCorridorDays() * 100.0 / stats.countFoodDays());
+        tiles.add(buildKpi("🎯", stats.inCorridorDays() + "<small>" + escapeHtml(texts.get(UNIT_OF)) + " " + stats.countFoodDays() + "</small>", null,
                 texts.get(KPI_CORRIDOR), texts.get(KPI_CORRIDOR_SHARE, corridorPercent), corridorPercent >= 60 ? "good" : "neutral"));
 
         // 3. Вес по тренду
@@ -213,9 +213,9 @@ public final class ReportHtml {
             String number = "<div class=\"hd\">" + date.getDayOfMonth() + "</div>";
             if (day == null) {
                 s.append("<td class=\"outside\">").append(number).append("</td>");
-            } else if (!day.logged()) {
+            } else if (!day.logged() || day.fasting()) {
                 s.append("<td class=\"none\">").append(number).append("<div class=\"hk\">")
-                        .append(escapeHtml(texts.get(CALENDAR_NONE))).append("</div></td>");
+                        .append(escapeHtml(texts.get(day.fasting() ? DAY_FASTING : CALENDAR_NONE))).append("</div></td>");
             } else {
                 String delta = "";
                 if (day.target() != null && day.target() > 0) {
@@ -258,15 +258,38 @@ public final class ReportHtml {
         }
         if (stats.weekdayAvgCalories() != null && stats.weekendAvgCalories() != null) {
             int effect = stats.weekendAvgCalories() - stats.weekdayAvgCalories();
+            // «Минус» из-за дня без еды или с малым числом записей — не повод для похвалы: без зелёного
+            boolean unusual = stats.days().stream().anyMatch(d -> d.weekend() && (d.fasting() || d.low()));
             cells.add(buildStat(texts.formatSigned(effect, 0), texts.get(UNIT_KCAL), texts.get(STAT_WEEKEND_EFFECT),
-                    effect > 0 ? WARN_INK : SUCCESS_DARK));
+                    effect > 0 ? WARN_INK : unusual ? null : SUCCESS_DARK));
         }
         DayStat peak = stats.days().stream().filter(DayStat::logged).max(Comparator.comparingInt(DayStat::calories)).orElseThrow();
         cells.add(buildStat(texts.formatInt(peak.calories()), texts.get(UNIT_KCAL),
                 texts.get(STAT_MAX, texts.formatDate(peak.date(), DATE_DAY)), null));
 
         return "<div class=\"block\">" + buildSectionHeader("🔥", texts.get(CALORIES_TITLE), texts.get(CALORIES_NOTE))
-                + "<div class=\"card\">" + ReportCharts.buildCaloriesChart(stats, texts) + buildStats(cells) + "</div></div>";
+                + "<div class=\"card\">" + ReportCharts.buildCaloriesChart(stats, texts) + buildStats(cells)
+                + buildCaloriesNotes(stats, texts) + "</div></div>";
+    }
+
+    /** Сноски под графиком: какие дни отмечены «без еды» и где записано мало — и как это влияет на среднее. */
+    private static String buildCaloriesNotes(ReportStats stats, PdfTexts texts) {
+        StringBuilder s = new StringBuilder();
+        List<DayStat> fasting = stats.findFastingDays();
+        if (!fasting.isEmpty()) {
+            String dates = fasting.stream().map(d -> texts.formatDate(d.date(), DATE_DAY)).collect(Collectors.joining(", "));
+            s.append("<div class=\"callout\">🍃 ").append(escapeHtml(texts.get(CALORIES_FASTING, dates))).append("</div>");
+        }
+        List<DayStat> low = stats.findLowDays();
+        Integer avgWithoutLow = stats.getAvgCaloriesWithoutLowDaysOrNull();
+        if (!low.isEmpty() && avgWithoutLow != null) {
+            String list = low.stream()
+                    .map(d -> texts.get(CALORIES_LOW_DAY, texts.formatDate(d.date(), DATE_DAY), texts.formatInt(d.calories())))
+                    .collect(Collectors.joining(", "));
+            s.append("<div class=\"callout\">📝 ")
+                    .append(escapeHtml(texts.get(CALORIES_LOW, list, low.size(), texts.formatInt(avgWithoutLow)))).append("</div>");
+        }
+        return s.toString();
     }
 
     // ── Вес ─────────────────────────────────────────────────────────
@@ -603,9 +626,9 @@ public final class ReportHtml {
         s.append("</tr></thead><tbody>");
         for (DayStat d : stats.days()) {
             String date = escapeHtml(texts.formatDate(d.date(), DATE_DAY)) + " <span class=\"mut\">" + escapeHtml(texts.formatWeekday(d.date().getDayOfWeek())) + "</span>";
-            if (!d.logged()) {
+            if (!d.logged() || d.fasting()) {
                 s.append("<tr class=\"miss\"><td>").append(date).append("</td><td colspan=\"8\">")
-                        .append(escapeHtml(texts.get(DAILY_NONE))).append("</td></tr>");
+                        .append(escapeHtml(texts.get(d.fasting() ? DAY_FASTING : DAILY_NONE))).append("</td></tr>");
                 continue;
             }
             String delta = "—";

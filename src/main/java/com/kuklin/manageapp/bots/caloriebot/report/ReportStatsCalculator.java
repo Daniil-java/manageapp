@@ -6,6 +6,7 @@ import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfile;
 import com.kuklin.manageapp.bots.caloriebot.profile.UserNutritionProfileEntry;
 import com.kuklin.manageapp.bots.caloriebot.weight.WeightEntry;
 import com.kuklin.manageapp.bots.caloriebot.water.WaterEntryDto;
+import com.kuklin.manageapp.bots.caloriebot.report.dto.ReportKind;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.ReportSource;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.ReportStats;
 import com.kuklin.manageapp.bots.caloriebot.report.dto.ReportStats.*;
@@ -43,6 +44,10 @@ public final class ReportStatsCalculator {
     private static final int TOP_LIMIT = 6;
     /** Меньше дней с записями — среднее за прошлый период не сравниваем */
     private static final int MIN_DAYS_FOR_AVG = 3;
+    /** Записано меньше 1/N нормы — «мало записей»: сноска в отчёте, из средних день не исключаем */
+    private static final int LOW_DAY_DIVISOR = 3;
+    /** Месяц: сколько выходных дней с записями нужно для сравнения с буднями */
+    private static final int MIN_MONTH_WEEKEND_DAYS = 4;
     /** Реальный расход: минимум дней с записями и дней между первым и последним днём тренда */
     private static final int MIN_DAYS_FOR_TDEE = 7;
     private static final int MIN_WEIGHT_SPAN_DAYS = 7;
@@ -61,14 +66,19 @@ public final class ReportStatsCalculator {
         ZoneId zone = source.zoneId();
         Map<LocalDate, List<Dish>> dishesByDate = groupByDate(source.dishes(), zone);
         List<DayStat> days = buildDays(source, dishesByDate);
-        List<DayStat> logged = days.stream().filter(DayStat::logged).toList();
+        int loggedDays = (int) days.stream().filter(DayStat::logged).count();
+        // Одни отметки «День без еды», блюд нет — считать нечего
+        boolean hasFood = days.stream().anyMatch(d -> d.logged() && !d.fasting());
+        List<DayStat> logged = hasFood ? days.stream().filter(DayStat::logged).toList() : List.of();
 
         Integer avgCalories = averageOrNull(logged, DayStat::calories);
-        Integer prevAvgCalories = buildPrevAvgCaloriesOrNull(source.previousDishes(), zone);
+        Integer prevAvgCalories = buildPrevAvgCaloriesOrNull(source);
         int inCorridor = (int) logged.stream().filter(d -> d.status() == DayStatus.OK).count();
         Integer avgTarget = averageOrNull(logged.stream().filter(d -> d.target() != null).toList(), DayStat::target);
         Integer weekdayAvg = averageOrNull(logged.stream().filter(d -> !d.weekend()).toList(), DayStat::calories);
-        Integer weekendAvg = averageOrNull(logged.stream().filter(DayStat::weekend).toList(), DayStat::calories);
+        List<DayStat> weekendDays = hasEnoughWeekendDays(logged, source.kind())
+                ? logged.stream().filter(DayStat::weekend).toList() : List.of();
+        Integer weekendAvg = averageOrNull(weekendDays, DayStat::calories);
 
         WeightStat weight = buildWeightStatOrNull(source, days);
         Integer realTdee = buildRealTdeeOrNull(weight, days, avgCalories, logged.size());
@@ -81,7 +91,7 @@ public final class ReportStatsCalculator {
                 days,
                 avgCalories,
                 prevAvgCalories,
-                logged.size(),
+                loggedDays,
                 inCorridor,
                 buildStreak(days),
                 avgTarget,
@@ -91,7 +101,7 @@ public final class ReportStatsCalculator {
                 weight,
                 realTdee,
                 UserNutritionProfileService.calcFormulaMaintenanceCaloriesOrNull(source.profile()),
-                buildMacrosOrNull(source, logged, weight),
+                buildMacrosOrNull(source, logged, weekendDays, weight),
                 buildRhythmOrNull(dishesByDate, source, logged.size()),
                 buildTop(source.dishes(), Comparator.comparingInt(DishCount::count).reversed()
                         .thenComparing(Comparator.comparingInt(DishCount::calories).reversed())),
@@ -119,7 +129,9 @@ public final class ReportStatsCalculator {
         List<DayStat> days = new ArrayList<>();
         for (LocalDate date = source.startDate(); !date.isAfter(source.endDate()); date = date.plusDays(1)) {
             List<Dish> dayDishes = dishesByDate.getOrDefault(date, List.of());
-            Integer calories = dayDishes.isEmpty() ? null : sum(dayDishes, Dish::getCalories);
+            // Есть блюда — день считается по ним, отметка «День без еды» не действует
+            boolean fasting = dayDishes.isEmpty() && source.fastingDays().contains(date);
+            Integer calories = fasting ? Integer.valueOf(0) : dayDishes.isEmpty() ? null : sum(dayDishes, Dish::getCalories);
             Integer target = findCaloriesTargetOrNull(source, date);
 
             BigDecimal weight = weightByDate.get(date);
@@ -132,13 +144,14 @@ public final class ReportStatsCalculator {
                     isWeekend(date),
                     calories,
                     target,
-                    buildStatus(calories, target),
+                    fasting ? DayStatus.FASTING : buildStatus(calories, target),
                     sum(dayDishes, Dish::getProteins),
                     sum(dayDishes, Dish::getFats),
                     sum(dayDishes, Dish::getCarbohydrates),
                     waterByDate.get(date),
                     weight,
-                    trend
+                    trend,
+                    !fasting && !date.equals(source.today()) && isLow(calories, target)
             ));
         }
         return days;
@@ -175,6 +188,21 @@ public final class ReportStatsCalculator {
         double slope = (sumXY / sumW - meanX * meanY) / varX;
         // Значение прямой в точке date (x = 0)
         return meanY - slope * meanX;
+    }
+
+    /** Меньше трети нормы: либо человек мало ел, либо записал не всё — отличить нельзя, поэтому только сноска. */
+    private static boolean isLow(Integer calories, Integer target) {
+        return calories != null && target != null && target > 0 && calories * LOW_DAY_DIVISOR < target;
+    }
+
+    /**
+     * По одному выходному сравнивать с буднями нельзя: нужны и суббота, и воскресенье, в месячном отчёте —
+     * ещё и не меньше MIN_MONTH_WEEKEND_DAYS дней.
+     */
+    private static boolean hasEnoughWeekendDays(List<DayStat> logged, ReportKind kind) {
+        List<DayStat> weekend = logged.stream().filter(DayStat::weekend).toList();
+        if (weekend.stream().map(d -> d.date().getDayOfWeek()).distinct().count() < 2) return false;
+        return kind != ReportKind.MONTH || weekend.size() >= MIN_MONTH_WEEKEND_DAYS;
     }
 
     static DayStatus buildStatus(Integer calories, Integer target) {
@@ -226,10 +254,14 @@ public final class ReportStatsCalculator {
         return change;
     }
 
-    private static Integer buildPrevAvgCaloriesOrNull(List<Dish> previousDishes, ZoneId zone) {
-        Map<LocalDate, List<Dish>> byDate = groupByDate(previousDishes, zone);
-        if (byDate.size() < MIN_DAYS_FOR_AVG) return null;
-        return (int) Math.round(byDate.values().stream().mapToInt(d -> sum(d, Dish::getCalories)).average().orElse(0));
+    private static Integer buildPrevAvgCaloriesOrNull(ReportSource source) {
+        Map<LocalDate, List<Dish>> byDate = groupByDate(source.previousDishes(), source.zoneId());
+        // Дни без еды считаются и здесь — иначе сравнивали бы средние, посчитанные по-разному
+        long fasting = source.fastingDays().stream()
+                .filter(d -> d.isBefore(source.startDate()) && !byDate.containsKey(d)).count();
+        long days = byDate.size() + fasting;
+        if (byDate.isEmpty() || days < MIN_DAYS_FOR_AVG) return null;
+        return (int) Math.round((double) sum(source.previousDishes(), Dish::getCalories) / days);
     }
 
     private static Double buildWeekendShareOrNull(Integer weekdayAvg, Integer weekendAvg, Integer reference,
@@ -293,7 +325,8 @@ public final class ReportStatsCalculator {
 
     // ── Состав и ритм ───────────────────────────────────────────────
 
-    private static MacroStat buildMacrosOrNull(ReportSource source, List<DayStat> logged, WeightStat weight) {
+    private static MacroStat buildMacrosOrNull(ReportSource source, List<DayStat> logged,
+                                               List<DayStat> weekendDays, WeightStat weight) {
         if (logged.isEmpty()) return null;
         UserNutritionProfileEntry entry = findTargetEntryOrNull(source, source.endDate());
         UserNutritionProfile profile = source.profile();
@@ -314,7 +347,7 @@ public final class ReportStatsCalculator {
                 entry != null ? entry.getCarbsNormGramsPerDay() : profile.getCarbsNormGramsPerDay(),
                 bodyWeight != null && bodyWeight > 0 ? avgProteins / bodyWeight : null,
                 averageOrNull(logged.stream().filter(d -> !d.weekend()).toList(), DayStat::proteins),
-                averageOrNull(logged.stream().filter(DayStat::weekend).toList(), DayStat::proteins)
+                averageOrNull(weekendDays, DayStat::proteins)
         );
     }
 

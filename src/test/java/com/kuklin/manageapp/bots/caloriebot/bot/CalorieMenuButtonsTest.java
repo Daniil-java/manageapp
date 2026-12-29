@@ -169,6 +169,16 @@ class CalorieMenuButtonsTest {
         assertThat(buttons.isMenuKeyboard(null)).isFalse();
     }
 
+    /** Меню, присланное до появления «День без еды», — всё ещё меню: раздел открывается на его месте. */
+    @Test
+    void menuWithoutFastingButtonIsStillMenu() {
+        InlineKeyboardMarkup old = buttons.buildInlineMenu(RU_USER);
+        old.setKeyboard(old.getKeyboard().stream()
+                .filter(row -> !row.get(0).getCallbackData().equals(Command.CALORIE_FASTING.getCommandText())).toList());
+
+        assertThat(buttons.isMenuKeyboard(buildMessage(old))).isTrue();
+    }
+
     private static Message buildMessage(InlineKeyboardMarkup markup) {
         Message message = new Message();
         message.setReplyMarkup(markup);
@@ -179,7 +189,7 @@ class CalorieMenuButtonsTest {
     @Test
     void inlineMenuKeepsCommandInCallbackData() {
         InlineKeyboardMarkup menu = buttons.buildInlineMenu(EN_USER);
-        InlineKeyboardButton settings = menu.getKeyboard().get(2).get(0);
+        InlineKeyboardButton settings = menu.getKeyboard().get(3).get(0);
 
         assertThat(settings.getText()).isEqualTo("⚙️ Settings");
         assertThat(settings.getCallbackData()).isEqualTo(Command.CALORIE_SETTINGS.getCommandText());

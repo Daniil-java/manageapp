@@ -4,6 +4,8 @@ import com.kuklin.manageapp.bots.caloriebot.settings.UserSettingsService;
 import com.kuklin.manageapp.bots.caloriebot.dish.Dish;
 import com.kuklin.manageapp.bots.caloriebot.report.AnalyticsService;
 import com.kuklin.manageapp.bots.caloriebot.dish.DishService;
+import com.kuklin.manageapp.bots.caloriebot.fasting.FastingDayService;
+import com.kuklin.manageapp.bots.caloriebot.fasting.telegram.FastingDayCalorieUpdateHandler;
 import com.kuklin.manageapp.bots.caloriebot.i18n.AppLanguage;
 import com.kuklin.manageapp.bots.caloriebot.i18n.BotTextKeys;
 import com.kuklin.manageapp.bots.caloriebot.web.error.ErrorStatus;
@@ -48,6 +50,7 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
     private final CalorieTexts texts;
     private final CalorieMenuButtons menuButtons;
     private final StreakTexts streakTexts;
+    private final FastingDayService fastingDayService;
 
     // Константы для формирования callback-данных
     private static final String DELIMITER = TelegramBot.DEFAULT_DELIMETER;
@@ -57,7 +60,7 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
     private static final String DAY_CMD = Command.CALORIE_TODAY_LIST.getCommandText() + DELIMITER + "d" + DELIMITER;
 
     /** Сколько дней назад можно листать. */
-    static final int MAX_DAYS_BACK = 30;
+    static final int MAX_DAYS_BACK = FastingDayService.MAX_DAYS_BACK;
 
     /**
      * Основная точка входа для обработки обновлений.
@@ -138,7 +141,7 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
         }
         calorieTelegramBot.sendEditMessage(
                 chatId,
-                dishTexts.buildDayDiaryText(userId, date, getDayTitle(userId, date)),
+                addFastingLine(userId, date, dishTexts.buildDayDiaryText(userId, date, getDayTitle(userId, date))),
                 messageId,
                 buildPastDayKeyboard(userId, date, today)
         );
@@ -204,9 +207,30 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
      * Экран уходит и в вечерних итогах дня — там серия видна каждый день.
      */
     private String getTodaySummaryText(Long userId) {
-        String diary = dishTexts.buildTodayDiaryText(userId, getDayTitle(userId, getUserToday(userId)));
+        LocalDate today = getUserToday(userId);
+        String diary = addFastingLine(userId, today, dishTexts.buildTodayDiaryText(userId, getDayTitle(userId, today)));
         String streak = streakTexts.buildTodayLineOrNull(userId);
         return streak == null ? diary : diary + "\n" + streak;
+    }
+
+    /** Под дневником дня, отмеченного «без еды», — строка об этом. Записали еду — отметка не действует. */
+    private String addFastingLine(Long userId, LocalDate date, String diary) {
+        if (!fastingDayService.isMarked(userId, date) || hasDishes(userId, date)) return diary;
+        return diary + "\n" + texts.get(userId, BotTextKeys.FASTING_DIARY_LINE) + "\n";
+    }
+
+    private boolean hasDishes(Long userId, LocalDate date) {
+        return !dishService.getDishesForDate(userId, date).isEmpty();
+    }
+
+    /** Пустой день: «🍃 День без еды» или, если уже отмечен, — снять отметку. За день есть еда — кнопки нет. */
+    private void addFastingRow(TelegramKeyboard.TelegramKeyboardBuilder builder, Long userId, LocalDate date) {
+        if (hasDishes(userId, date)) return;
+        builder.row(fastingDayService.isMarked(userId, date)
+                ? TelegramKeyboard.button(texts.get(userId, BotTextKeys.FASTING_BUTTON_UNMARK),
+                        FastingDayCalorieUpdateHandler.buildUnmarkData(date))
+                : TelegramKeyboard.button(texts.get(userId, BotTextKeys.BUTTON_FASTING),
+                        FastingDayCalorieUpdateHandler.buildMarkData(date)));
     }
 
     /**
@@ -240,6 +264,7 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
                 TelegramKeyboard.button(texts.get(userId, BotTextKeys.TODAY_BUTTON_GO_TO_REMOVE), REMOVE_CMD, ButtonStyle.DANGER),
                 buildCardButton(userId, today)
         );
+        addFastingRow(builder, userId, today);
         builder.row(menuButtons.buildBackToMenuButton(userId));
 
         return builder.build();
@@ -254,6 +279,7 @@ public class TodayUpdateHandler implements CalorieBotUpdateHandler {
                 .forEach(bar -> builder.row(TelegramKeyboard.noActionButton(bar)));
 
         builder.row(buildCardButton(userId, date));
+        addFastingRow(builder, userId, date);
         builder.row(menuButtons.buildBackToMenuButton(userId));
         return builder.build();
     }
